@@ -9,7 +9,7 @@ import json
 import logging
 
 from django.conf import settings as django_settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -666,6 +666,10 @@ def user_save(request, pk=None):
         if password:
             user.set_password(password)
         user.save()
+        if password and user.pk == request.user.pk:
+            # Changing your own password invalidates your session, which would
+            # log you out mid-click. Re-issue the session so you stay signed in.
+            update_session_auth_hash(request, user)
         svc.log(
             None, ActivityLog.ACTION_UPDATED, entity='user', entity_label=username,
             note='User account updated' + (' (password reset)' if password else ''),
