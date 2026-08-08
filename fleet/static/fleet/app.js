@@ -1004,7 +1004,7 @@ function docStatusLine(doc) {
     if (doc.amount) extras.push(`Rs ${esc(doc.amount)}`);
     if (doc.renewal_count) extras.push(`${doc.renewal_count} renewal${doc.renewal_count === 1 ? '' : 's'} logged`);
 
-    return `<strong>Renewal:</strong> ${esc(renewal)} <br> <strong>Expiry:</strong> ${expiry}
+    return `<strong>Renewal:</strong> ${renewal} <br> <strong>Expiry:</strong> ${expiry}
         ${doc.expiry_date ? `<span class="row-subtext"><i class="fa-solid fa-hourglass-half"></i>${esc(doc.days_phrase)}</span>` : ''}
         ${extras.length ? `<span class="row-subtext"><i class="fa-solid fa-circle-info"></i>${extras.join(' &middot; ')}</span>` : ''}
         ${doc.notes ? `<span class="row-subtext"><i class="fa-solid fa-note-sticky"></i>${esc(doc.notes)}</span>` : ''}`;
