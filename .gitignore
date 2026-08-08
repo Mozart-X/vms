@@ -20,3 +20,9 @@ staticfiles/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Secrets - the deployed .env holds SECRET_KEY and the SMS token.
+# Never commit it; a stray `git add -A` would otherwise publish them.
+.env
+.env.*
+!.env.example
