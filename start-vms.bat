@@ -6,6 +6,10 @@ REM  http://127.0.0.1:8000 in your browser.
 REM ===============================================================
 cd /d "%~dp0"
 
+REM Let Nepali text print without tripping over the default Windows codepage.
+chcp 65001 >nul
+set PYTHONIOENCODING=utf-8
+
 echo Applying any pending database updates...
 python manage.py migrate --noinput
 if errorlevel 1 goto :error

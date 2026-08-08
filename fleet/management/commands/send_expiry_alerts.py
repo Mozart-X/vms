@@ -22,6 +22,20 @@ from fleet.sms import run_expiry_alerts
 class Command(BaseCommand):
     help = 'Send SMS reminders for expiring / expired vehicle documents.'
 
+    def echo(self, text, style=None):
+        """Write a line that may contain Nepali text.
+
+        Windows consoles default to cp1252, which cannot represent Devanagari.
+        Printing a Nepali message template would otherwise raise
+        UnicodeEncodeError and make a successful run look like a failed one.
+        """
+        try:
+            self.stdout.write(style(text) if style else text)
+        except UnicodeEncodeError:
+            encoding = getattr(self.stdout, 'encoding', None) or 'ascii'
+            safe = text.encode(encoding, errors='replace').decode(encoding)
+            self.stdout.write(style(safe) if style else safe)
+
     def add_arguments(self, parser):
         parser.add_argument('--dry-run', action='store_true',
                             help='List the messages without sending them.')
@@ -39,30 +53,30 @@ class Command(BaseCommand):
                 raise CommandError('--date must look like 2026-08-07')
 
         if not cfg.enabled and not (options['force'] or options['dry_run']):
-            self.stdout.write(self.style.WARNING(
+            self.echo(
                 'Automatic reminders are switched off (Notifications > Enable). '
-                'Use --force to send anyway.'
-            ))
+                'Use --force to send anyway.', self.style.WARNING
+            )
             return
 
         if options['force']:
             cfg.enabled = True
 
         if not cfg.is_live:
-            self.stdout.write(self.style.WARNING(
+            self.echo(
                 'No API token configured - messages will be recorded in the SMS log '
-                'but not actually delivered.'
-            ))
+                'but not actually delivered.', self.style.WARNING
+            )
 
         summary = run_expiry_alerts(cfg=cfg, today=today, dry_run=options['dry_run'])
 
-        self.stdout.write(
+        self.echo(
             f"Checked {today}: {summary['due']} reminder(s) due, "
             f"{summary['sent']} sent, {summary['simulated']} logged only, "
             f"{summary['failed']} failed, {summary['skipped']} skipped (daily cap)."
         )
         for msg in summary['messages'][:50]:
-            self.stdout.write(f"  [{msg['status']}] {msg['phone']} <- {msg['text']}")
+            self.echo(f"  [{msg['status']}] {msg['phone']} <- {msg['text']}")
         if summary.get('note'):
-            self.stdout.write(self.style.WARNING(summary['note']))
-        self.stdout.write(self.style.SUCCESS('Done.'))
+            self.echo(summary['note'], self.style.WARNING)
+        self.echo('Done.', self.style.SUCCESS)

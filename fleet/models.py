@@ -53,6 +53,12 @@ class DocumentType(models.Model):
         default=alert_days_default,
         help_text='Days before expiry that this document starts warning.',
     )
+    default_validity_months = models.PositiveIntegerField(
+        default=12,
+        help_text='How long this document normally lasts. Entering a renewal date '
+                  'suggests an expiry this many months later - always overridable. '
+                  'Set 0 to never suggest.',
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -245,6 +251,79 @@ class Tyre(models.Model):
     def label(self):
         parts = [p for p in (self.position, self.serial_number) if p]
         return ' / '.join(parts) or f'Tyre #{self.pk}'
+
+
+class TyreChange(models.Model):
+    """A tyre being replaced on the vehicle - the event, not the tyre.
+
+    Recording one retires the old tyre (removal date, odometer, outcome) and
+    fits the new one in the same position, keeping both linked so a position's
+    whole tyre history can be read back later.
+    """
+
+    REASON_CHOICES = [
+        ('worn', 'Worn out / tread finished'),
+        ('puncture', 'Puncture'),
+        ('burst', 'Burst / blowout'),
+        ('damage', 'Sidewall or casing damage'),
+        ('uneven', 'Uneven wear'),
+        ('rotation', 'Rotation / repositioning'),
+        ('upgrade', 'Upgrade or size change'),
+        ('other', 'Other'),
+    ]
+
+    OUTCOME_SCRAPPED = 'scrapped'
+    OUTCOME_SPARE = 'spare'
+    OUTCOME_RETREAD = 'retread'
+    OUTCOME_SOLD = 'sold'
+    OUTCOME_CHOICES = [
+        (OUTCOME_SCRAPPED, 'Scrapped'),
+        (OUTCOME_SPARE, 'Kept as spare'),
+        (OUTCOME_RETREAD, 'Sent for retreading'),
+        (OUTCOME_SOLD, 'Sold'),
+    ]
+
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name='tyre_changes')
+    position = models.CharField(max_length=40, blank=True)
+
+    old_tyre = models.ForeignKey(
+        Tyre, null=True, blank=True, on_delete=models.SET_NULL, related_name='changed_out'
+    )
+    new_tyre = models.ForeignKey(
+        Tyre, null=True, blank=True, on_delete=models.SET_NULL, related_name='changed_in'
+    )
+    # Snapshots, so the record still reads properly if a tyre row is deleted.
+    old_label = models.CharField(max_length=120, blank=True)
+    new_label = models.CharField(max_length=120, blank=True)
+
+    changed_date = models.DateField(help_text='The day the tyre was actually changed.')
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    run_km = models.PositiveIntegerField(
+        null=True, blank=True, help_text='How far the old tyre ran before coming off.'
+    )
+    reason = models.CharField(max_length=20, choices=REASON_CHOICES, default='worn')
+    old_tyre_outcome = models.CharField(
+        max_length=20, choices=OUTCOME_CHOICES, default=OUTCOME_SCRAPPED
+    )
+    narration = models.TextField(
+        blank=True, help_text='What happened, where it was done, who did it, cost.'
+    )
+    cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+
+    recorded_at = models.DateTimeField(default=timezone.now)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='tyre_changes_recorded',
+    )
+
+    class Meta:
+        ordering = ('-changed_date', '-recorded_at', '-id')
+        verbose_name = 'tyre change'
+        verbose_name_plural = 'tyre changes'
+
+    def __str__(self):
+        return (f'{self.vehicle.veh_no} {self.position or "tyre"}: '
+                f'{self.old_label or "-"} -> {self.new_label or "-"}')
 
 
 # --------------------------------------------------------------------------

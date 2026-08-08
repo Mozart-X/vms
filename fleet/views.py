@@ -6,8 +6,29 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
+from pathlib import Path
+
+from django.conf import settings as dj_settings
+
+from . import nepali_date as bs
 from . import services as svc
 from .models import SMSSettings
+
+
+def asset_version():
+    """Newest timestamp among the CSS/JS files, used to bust browser caches.
+
+    Without this a browser happily keeps serving the previous app.js after an
+    update, and the new features silently do not appear.
+    """
+    base = Path(__file__).resolve().parent / 'static' / 'fleet'
+    stamps = []
+    for name in ('app.js', 'style.css'):
+        try:
+            stamps.append(int((base / name).stat().st_mtime))
+        except OSError:
+            pass
+    return max(stamps) if stamps else 1
 
 
 @never_cache
@@ -57,5 +78,12 @@ def dashboard(request):
         'sms_ready': cfg.is_live,
         'sms_enabled': cfg.enabled,
         'today': today,
+        'today_bs': svc.bs_iso(today),
+        'today_bs_long': bs.describe(today, 'long'),
+        'today_bs_full': bs.describe(today, 'full'),
+        # Embedded rather than fetched, so BS conversion in the form works even
+        # if the bootstrap request is slow or fails.
+        'nepali_payload': bs.browser_payload(),
+        'asset_version': asset_version(),
         'export_url': reverse('fleet:export_excel'),
     })

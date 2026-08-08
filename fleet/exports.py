@@ -17,11 +17,13 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from .models import ActivityLog, DocumentRenewal, Tyre, Vehicle
+from .models import ActivityLog, DocumentRenewal, Tyre, TyreChange, Vehicle
 from .services import (
     STATUS_EXPIRED,
     STATUS_EXPIRING,
     active_document_types,
+    bs_iso,
+    bs_long,
     days_phrase,
     doc_status,
     vehicle_status,
@@ -43,7 +45,11 @@ def _write_header(ws, headers, title=None):
     row = 1
     if title:
         ws.cell(row=1, column=1, value=title).font = TITLE_FONT
-        ws.cell(row=2, column=1, value=f'Generated {timezone.localtime():%Y-%m-%d %H:%M}').font = \
+        today_bs = bs_long(timezone.localdate())
+        stamp = f'Generated {timezone.localtime():%Y-%m-%d %H:%M}'
+        if today_bs:
+            stamp += f'   ({today_bs} B.S.)'
+        ws.cell(row=2, column=1, value=stamp).font = \
             Font(size=9, italic=True, color='6C757D')
         row = 4
     for col, head in enumerate(headers, start=1):
@@ -133,31 +139,34 @@ def build_workbook(vehicles, *, scope_label='All Vehicles', today=None,
 
     # ---------------- Sheet 2: Documents ----------------
     ws = wb.create_sheet('Documents')
-    headers = ['Vehicle No.', 'Document', 'Document No.', 'Issued By', 'Renewal Date',
-               'Expiry Date', 'Days Left', 'Status', 'Amount', 'Renewals Recorded', 'Notes']
+    headers = ['Vehicle No.', 'Document', 'Document No.', 'Issued By',
+               'Renewal Date', 'Renewal (B.S.)', 'Expiry Date', 'Expiry (B.S.)',
+               'Expiry (Nepali)', 'Days Left', 'Status', 'Amount',
+               'Renewals Recorded', 'Notes']
     row = _write_header(ws, headers, title='Document Register')
     for v in vehicles:
         for doc in sorted(v.documents.all(), key=lambda d: d.doc_type.order):
             state, days = doc_status(doc.expiry_date, doc.alert_days, today)
             values = [
                 v.veh_no, doc.doc_type.name, doc.document_number, doc.issued_by,
-                doc.renewal_date, doc.expiry_date, days,
-                STATUS_LABELS.get(state, state), doc.amount,
+                doc.renewal_date, bs_iso(doc.renewal_date),
+                doc.expiry_date, bs_iso(doc.expiry_date), bs_long(doc.expiry_date),
+                days, STATUS_LABELS.get(state, state), doc.amount,
                 doc.renewals.count(), doc.notes,
             ]
             for col, value in enumerate(values, start=1):
                 cell = ws.cell(row=row, column=col, value=value)
                 cell.border = BORDER
-                if col in (5, 6) and value:
+                if col in (5, 7) and value:
                     cell.number_format = 'YYYY-MM-DD'
-            ws.cell(row=row, column=8).font = _status_font(state)
+            ws.cell(row=row, column=11).font = _status_font(state)
             row += 1
     _autosize(ws)
 
     # ---------------- Sheet 3: Expiry Report ----------------
     ws = wb.create_sheet('Expiry Report')
     headers = ['Urgency', 'Vehicle No.', 'Driver', 'Driver Phone', 'Document',
-               'Expiry Date', 'Days Left', 'Note']
+               'Expiry Date', 'Expiry (B.S.)', 'Days Left', 'Note']
     row = _write_header(ws, headers, title='Expiring & Expired Documents')
     flagged = []
     for v in vehicles:
@@ -168,7 +177,8 @@ def build_workbook(vehicles, *, scope_label='All Vehicles', today=None,
     flagged.sort(key=lambda item: item[0])
     for days, v, doc, state in flagged:
         values = [STATUS_LABELS.get(state, state), v.veh_no, v.driver_name, v.driver_phone,
-                  doc.doc_type.name, doc.expiry_date, days, days_phrase(days)]
+                  doc.doc_type.name, doc.expiry_date, bs_iso(doc.expiry_date),
+                  days, days_phrase(days)]
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=row, column=col, value=value)
             cell.border = BORDER
@@ -183,23 +193,54 @@ def build_workbook(vehicles, *, scope_label='All Vehicles', today=None,
 
     # ---------------- Sheet 4: Tyres ----------------
     ws = wb.create_sheet('Tyres')
-    headers = ['Vehicle No.', 'Position', 'Serial No.', 'Brand', 'Size', 'Fitted Date',
-               'Fitted km', 'Removed Date', 'Removed km', 'Run km', 'Status', 'Price', 'Notes']
+    headers = ['Vehicle No.', 'Position', 'Serial No.', 'Brand', 'Size',
+               'Fitted Date', 'Fitted (B.S.)', 'Fitted km',
+               'Removed Date', 'Removed (B.S.)', 'Removed km', 'Run km',
+               'Status', 'Price', 'Notes']
     row = _write_header(ws, headers, title='Tyre Register')
     for v in vehicles:
         for tyre in v.tyres.all():
             values = [v.veh_no, tyre.position, tyre.serial_number, tyre.brand, tyre.size,
-                      tyre.fitted_date, tyre.fitted_km, tyre.removed_date, tyre.removed_km,
+                      tyre.fitted_date, bs_iso(tyre.fitted_date), tyre.fitted_km,
+                      tyre.removed_date, bs_iso(tyre.removed_date), tyre.removed_km,
                       tyre.run_km, tyre.get_status_display(), tyre.price, tyre.notes]
             for col, value in enumerate(values, start=1):
                 cell = ws.cell(row=row, column=col, value=value)
                 cell.border = BORDER
-                if col in (6, 8) and value:
+                if col in (6, 9) and value:
                     cell.number_format = 'YYYY-MM-DD'
             row += 1
     _autosize(ws)
 
-    # ---------------- Sheet 5: Change History ----------------
+    # ---------------- Sheet 5: Tyre Changes ----------------
+    ws = wb.create_sheet('Tyre Changes')
+    headers = ['Date Changed', 'Date (B.S.)', 'Vehicle No.', 'Position',
+               'Tyre Removed', 'Tyre Fitted', 'Ran (km)', 'Odometer (km)',
+               'Reason', 'Old Tyre', 'Cost', 'Narration', 'Recorded By']
+    row = _write_header(ws, headers, title='Tyre Change Log')
+    changes = (
+        TyreChange.objects.filter(vehicle__in=vehicles)
+        .select_related('vehicle', 'recorded_by')[:5000]
+    )
+    for change in changes:
+        values = [
+            change.changed_date, bs_iso(change.changed_date), change.vehicle.veh_no,
+            change.position, change.old_label, change.new_label,
+            change.run_km, change.odometer_km, change.get_reason_display(),
+            change.get_old_tyre_outcome_display(), change.cost, change.narration,
+            change.recorded_by.username if change.recorded_by else 'system',
+        ]
+        for col, value in enumerate(values, start=1):
+            cell = ws.cell(row=row, column=col, value=value)
+            cell.border = BORDER
+            if col == 1 and value:
+                cell.number_format = 'YYYY-MM-DD'
+        row += 1
+    if not changes:
+        ws.cell(row=row, column=1, value='No tyre changes recorded yet.')
+    _autosize(ws)
+
+    # ---------------- Sheet 6: Change History ----------------
     ws = wb.create_sheet('Change History')
     headers = ['Date / Time', 'Vehicle No.', 'Action', 'Item', 'Field',
                'Previous Value', 'New Value', 'Note', 'User']
@@ -222,10 +263,11 @@ def build_workbook(vehicles, *, scope_label='All Vehicles', today=None,
         row += 1
     _autosize(ws)
 
-    # ---------------- Sheet 6: Renewals ----------------
+    # ---------------- Sheet 7: Renewals ----------------
     ws = wb.create_sheet('Renewals')
-    headers = ['Recorded At', 'Vehicle No.', 'Document', 'Previous Renewal', 'Previous Expiry',
-               'New Renewal', 'New Expiry', 'Amount', 'Note', 'Recorded By']
+    headers = ['Recorded At', 'Vehicle No.', 'Document', 'Previous Renewal',
+               'Previous Expiry', 'Previous Expiry (B.S.)', 'New Renewal',
+               'New Expiry', 'New Expiry (B.S.)', 'Amount', 'Note', 'Recorded By']
     row = _write_header(ws, headers, title='Renewal Log')
     renewals = (
         DocumentRenewal.objects.filter(document__vehicle_id__in=veh_ids)
@@ -236,13 +278,15 @@ def build_workbook(vehicles, *, scope_label='All Vehicles', today=None,
             timezone.localtime(r.recorded_at).strftime('%Y-%m-%d %H:%M'),
             r.document.vehicle.veh_no, r.document.doc_type.name,
             r.previous_renewal_date, r.previous_expiry_date,
-            r.renewal_date, r.expiry_date, r.amount, r.note,
+            bs_iso(r.previous_expiry_date),
+            r.renewal_date, r.expiry_date, bs_iso(r.expiry_date),
+            r.amount, r.note,
             r.recorded_by.username if r.recorded_by else 'system',
         ]
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=row, column=col, value=value)
             cell.border = BORDER
-            if col in (4, 5, 6, 7) and value:
+            if col in (4, 5, 7, 8) and value:
                 cell.number_format = 'YYYY-MM-DD'
         row += 1
     _autosize(ws)

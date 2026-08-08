@@ -5,4 +5,10 @@ REM  Point Windows Task Scheduler at this file to run it every day.
 REM  See README.md -> "Automatic daily reminders".
 REM ===============================================================
 cd /d "%~dp0"
+
+REM Nepali (Devanagari) text in a message template cannot be written to the
+REM default Windows codepage, so force UTF-8 for both the console and the log.
+chcp 65001 >nul
+set PYTHONIOENCODING=utf-8
+
 python manage.py send_expiry_alerts >> alerts.log 2>&1

@@ -9,6 +9,9 @@ REM  None of your fleet data is changed, and no SMS is sent.
 REM ===============================================================
 cd /d "%~dp0"
 
+chcp 65001 >nul
+set PYTHONIOENCODING=utf-8
+
 set PY=python
 where python >nul 2>nul
 if errorlevel 1 set PY=py

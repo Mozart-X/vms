@@ -118,6 +118,7 @@ REQUIRED_FILES = [
     'fleet/__init__.py', 'fleet/models.py', 'fleet/services.py', 'fleet/api.py',
     'fleet/views.py', 'fleet/urls.py', 'fleet/admin.py', 'fleet/apps.py',
     'fleet/sms.py', 'fleet/exports.py',
+    'fleet/nepali_date.py', 'fleet/bs_calendar_data.py',
     'fleet/migrations/__init__.py',
     'fleet/migrations/0001_initial.py',
     'fleet/migrations/0002_seed_defaults.py',
@@ -217,6 +218,7 @@ check('Settings load and app registry builds', django_boots, fatal=True)
 
 import django  # noqa: E402
 from django.conf import settings as dj_settings  # noqa: E402
+from django.utils import timezone  # noqa: E402
 
 
 def system_checks():
@@ -390,7 +392,8 @@ if migrations_ready:
                 return f'Dashboard returned HTTP {response.status_code}'
             body = response.content.decode()
             needed = ['premium-title', 'sidebar-vms-title', 'dashboard-card',
-                      'Fleet Inventory', 'Jach Pass', 'app.js', 'style.css']
+                      'Fleet Inventory', 'Jach Pass', 'app.js', 'style.css',
+                      'nepaliCalendarData', 'B.S. dates']
             absent = [n for n in needed if n not in body]
             if absent:
                 return 'Dashboard rendered but these parts are missing: ' + ', '.join(absent)
@@ -416,13 +419,13 @@ if migrations_ready:
         from fleet.services import vehicle_queryset
         wb = build_workbook(list(vehicle_queryset()), scope_label='Installation check')
         expected = ['Fleet Summary', 'Documents', 'Expiry Report', 'Tyres',
-                    'Change History', 'Renewals']
+                    'Tyre Changes', 'Change History', 'Renewals']
         missing = [s for s in expected if s not in wb.sheetnames]
         if missing:
             return 'Excel workbook is missing sheets: ' + ', '.join(missing)
         return ('ok', f'sheets: {", ".join(wb.sheetnames)}')
 
-    check('Excel export builds (all 6 sheets)', excel_builds)
+    check('Excel export builds (all 7 sheets)', excel_builds)
 
     def reminder_engine():
         """Dry run only - works out what is due, sends and saves nothing."""
@@ -431,6 +434,55 @@ if migrations_ready:
         return ('ok', f'{summary["due"]} reminder(s) would be due today')
 
     check('Expiry reminder engine runs (dry run, nothing sent)', reminder_engine)
+
+    def nepali_dates():
+        """Convert dates whose BS and AD forms are both publicly documented."""
+        import datetime
+
+        from fleet import nepali_date as bs
+        anchors = [
+            ((2000, 1, 1), datetime.date(1943, 4, 14), 'BS 2000 New Year'),
+            ((2072, 1, 12), datetime.date(2015, 4, 25), 'Gorkha earthquake'),
+            ((2072, 6, 3), datetime.date(2015, 9, 20), 'Constitution Day'),
+            ((2081, 4, 1), datetime.date(2024, 7, 16), 'Fiscal year 2081/82'),
+            ((2081, 10, 1), datetime.date(2025, 1, 14), 'Maghe Sankranti'),
+            ((2083, 1, 1), datetime.date(2026, 4, 14), 'BS 2083 New Year'),
+        ]
+        wrong = []
+        for parts, ad, label in anchors:
+            if bs.to_ad(*parts) != ad:
+                wrong.append(f'{label}: got {bs.to_ad(*parts)}, expected {ad}')
+            back = bs.from_ad(ad)
+            if not back or back.tuple != parts:
+                wrong.append(f'{label}: {ad} converted back to {back}')
+        if wrong:
+            return 'Nepali date conversion is wrong:\n' + '\n'.join(wrong)
+
+        today_bs = bs.today()
+        if not today_bs or today_bs.to_ad() != timezone.localdate():
+            return "Today's Nepali date does not round-trip."
+        return ('ok', f'today is {today_bs.format("long")} B.S.; '
+                      f'range BS {bs.MIN_BS_YEAR}-{bs.MAX_BS_YEAR} '
+                      f'(AD {bs.MIN_AD_DATE.year}-{bs.MAX_AD_DATE.year})')
+
+    check('Nepali (Bikram Sambat) dates convert correctly', nepali_dates)
+
+    def nepali_table_sound():
+        """A BS year is always 365 or 366 days; a month always 29-32."""
+        from fleet import nepali_date as bs
+        bad_years = [y for y in range(bs.MIN_BS_YEAR, bs.MAX_BS_YEAR + 1)
+                     if bs.days_in_year(y) not in (365, 366)]
+        bad_months = [(y, m) for y in range(bs.MIN_BS_YEAR, bs.MAX_BS_YEAR + 1)
+                      for m in range(1, 13)
+                      if not 29 <= bs.days_in_month(y, m) <= 32]
+        if bad_years or bad_months:
+            return (f'Calendar table is corrupted - bad years {bad_years[:4]}, '
+                    f'bad months {bad_months[:4]}')
+        years = bs.MAX_BS_YEAR - bs.MIN_BS_YEAR + 1
+        return ('ok', f'{years} Bikram Sambat years tabulated, '
+                      f'cross-verified {bs.VERIFIED_MIN_BS_YEAR}-{bs.VERIFIED_MAX_BS_YEAR}')
+
+    check('Nepali calendar table is intact', nepali_table_sound)
 
     def alert_command_exists():
         from django.core.management import get_commands

@@ -9,6 +9,131 @@ const TABLE_DOC_TYPES = DOC_TYPES.filter(d => d.show_in_table);
 const URLS = window.VMS_URLS || {};
 const IS_ADMIN = !!window.VMS_IS_ADMIN;
 
+/* ============================================================
+   Bikram Sambat converter.
+
+   Built from the very same table the server uses, delivered packed into the
+   page (one character per month, length = 29 + digit). All arithmetic is in
+   UTC days so timezones and DST can never shift a date.
+   ============================================================ */
+const NP = (function () {
+    const node = document.getElementById('nepaliCalendarData');
+    if (!node) return null;
+
+    let raw;
+    try { raw = JSON.parse(node.textContent); }
+    catch (e) { return null; }
+
+    const DAY = 86400000;
+    const minYear = raw.min_year, maxYear = raw.max_year;
+    const monthDays = {};
+    const yearStart = {};        // year -> days elapsed since the epoch
+    let elapsed = 0;
+    for (let y = minYear; y <= maxYear; y++) {
+        const base = (y - minYear) * 12;
+        const months = [];
+        for (let m = 0; m < 12; m++) months.push(29 + Number(raw.packed[base + m]));
+        monthDays[y] = months;
+        yearStart[y] = elapsed;
+        elapsed += months.reduce((a, b) => a + b, 0);
+    }
+    const totalDays = elapsed;
+    const epochMs = Date.parse(raw.min_ad + 'T00:00:00Z');
+
+    function isoToDayIndex(iso) {
+        const ms = Date.parse(iso + 'T00:00:00Z');
+        if (Number.isNaN(ms)) return null;
+        return Math.round((ms - epochMs) / DAY);
+    }
+
+    function dayIndexToIso(index) {
+        const d = new Date(epochMs + index * DAY);
+        return d.toISOString().slice(0, 10);
+    }
+
+    function daysInMonth(year, month) {
+        const row = monthDays[year];
+        return (row && month >= 1 && month <= 12) ? row[month - 1] : null;
+    }
+
+    function verified(year) {
+        return year >= raw.verified_min && year <= raw.verified_max;
+    }
+
+    /** AD 'YYYY-MM-DD' -> {year, month, day, str, verified} or null */
+    function fromAd(iso) {
+        if (!iso) return null;
+        const index = isoToDayIndex(iso);
+        if (index === null || index < 0 || index >= totalDays) return null;
+        let year = minYear + Math.floor((index * 4) / 1461);
+        year = Math.max(minYear, Math.min(year, maxYear));
+        while (year < maxYear && yearStart[year + 1] <= index) year++;
+        while (year > minYear && yearStart[year] > index) year--;
+        let rest = index - yearStart[year];
+        for (let m = 0; m < 12; m++) {
+            if (rest < monthDays[year][m]) {
+                return make(year, m + 1, rest + 1);
+            }
+            rest -= monthDays[year][m];
+        }
+        return null;
+    }
+
+    /** BS parts -> AD 'YYYY-MM-DD' or null */
+    function toAd(year, month, day) {
+        const limit = daysInMonth(year, month);
+        if (!limit || day < 1 || day > limit) return null;
+        let index = yearStart[year] + day - 1;
+        for (let m = 0; m < month - 1; m++) index += monthDays[year][m];
+        return dayIndexToIso(index);
+    }
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function make(year, month, day) {
+        return {
+            year: year, month: month, day: day,
+            str: `${year}-${pad(month)}-${pad(day)}`,
+            monthName: raw.months_en[month - 1],
+            monthNameNp: raw.months_np[month - 1],
+            verified: verified(year),
+        };
+    }
+
+    /** Read whatever the user typed: 2083-4-22, 2083/04/22, Devanagari... */
+    function parse(text) {
+        if (!text) return null;
+        let s = String(text).trim();
+        const devanagari = '०१२३४५६७८९';
+        for (let i = 0; i < 10; i++) s = s.split(devanagari[i]).join(String(i));
+        const parts = s.split(/[^\d]+/).filter(Boolean);
+        if (parts.length !== 3) return null;
+        let [year, month, day] = parts.map(Number);
+        if (year < 100) year += 2000;
+        if (!daysInMonth(year, month)) return null;
+        if (day < 1 || day > daysInMonth(year, month)) return null;
+        return make(year, month, day);
+    }
+
+    /** AD iso -> '2083-04-22' (or '' when unconvertible) */
+    function adToBsString(iso) {
+        const bs = fromAd(iso);
+        return bs ? bs.str : '';
+    }
+
+    /** AD iso -> '22 Shrawan 2083' */
+    function adToBsLong(iso) {
+        const bs = fromAd(iso);
+        return bs ? `${bs.day} ${bs.monthName} ${bs.year}` : '';
+    }
+
+    return {
+        fromAd, toAd, parse, adToBsString, adToBsLong, daysInMonth, verified,
+        minYear, maxYear, minAd: raw.min_ad, maxAd: raw.max_ad,
+        verifiedMin: raw.verified_min, verifiedMax: raw.verified_max,
+    };
+})();
+
 let state = {
     vehicles: [],
     counts: { total: 0, active: 0, expiring: 0, expired: 0 },
@@ -21,9 +146,10 @@ let state = {
     tyrePositions: [],
     pendingFiles: [],        // File objects queued for upload
     existingAttachments: [], // already saved, shown in the edit form
+    calendar: 'ad',          // which calendar the fleet table shows
 };
 
-let formModal, viewModal, usersModal, notificationsModal, renewModal;
+let formModal, viewModal, usersModal, notificationsModal, renewModal, tyreChangeModal;
 let searchTimer = null;
 
 /* ------------------------------------------------------------
@@ -111,12 +237,172 @@ function todayISO() {
 }
 
 /* ------------------------------------------------------------
+   Paired A.D. / B.S. date fields
+
+   Every A.D. input carries data-bs-twin and every B.S. input carries
+   data-ad-twin. Typing in either one fills the other, so it does not matter
+   which calendar the paperwork in front of you uses.
+   ------------------------------------------------------------ */
+function bsHintFor(input, bs) {
+    // Warn when the Nepali year is one the almanac has not fixed yet.
+    input.classList.remove('is-bad');
+    if (bs && !bs.verified) {
+        input.title = `B.S. ${bs.year} is beyond the officially published almanac `
+            + `(verified to ${NP.verifiedMax}), so this conversion may be a day out. `
+            + `The A.D. date is what the system stores and uses.`;
+    } else if (bs) {
+        input.title = `${bs.day} ${bs.monthName} ${bs.year} B.S.`;
+    } else {
+        input.title = '';
+    }
+}
+
+function syncBsFromAd(adInput) {
+    if (!NP) return;
+    const twin = document.getElementById(adInput.dataset.bsTwin || '');
+    if (!twin) return;
+    const value = adInput.value;
+    if (!value) { twin.value = ''; twin.classList.remove('is-bad'); twin.title = ''; return; }
+    const bs = NP.fromAd(value);
+    twin.value = bs ? bs.str : '';
+    bsHintFor(twin, bs);
+    if (!bs) {
+        twin.title = `${value} is outside the supported Nepali calendar range `
+            + `(${NP.minAd} to ${NP.maxAd}).`;
+    }
+}
+
+function syncAdFromBs(bsInput) {
+    if (!NP) return;
+    const twin = document.getElementById(bsInput.dataset.adTwin || '');
+    if (!twin) return;
+    const text = bsInput.value.trim();
+    if (!text) { twin.value = ''; bsInput.classList.remove('is-bad'); bsInput.title = ''; return; }
+    const bs = NP.parse(text);
+    if (!bs) {
+        bsInput.classList.add('is-bad');
+        bsInput.title = `Not a Bikram Sambat date. Use year-month-day, `
+            + `e.g. 2083-04-22 (B.S. ${NP.minYear}-${NP.maxYear}).`;
+        return;
+    }
+    bsInput.value = bs.str;                     // tidy up 2083/4/5 -> 2083-04-05
+    twin.value = NP.toAd(bs.year, bs.month, bs.day) || '';
+    bsHintFor(bsInput, bs);
+}
+
+function wireDatePairs(root) {
+    if (!NP) return;
+    (root || document).querySelectorAll('input.bs-ad[data-bs-twin]').forEach(input => {
+        if (input.dataset.paired) return;
+        input.dataset.paired = '1';
+        input.addEventListener('change', () => syncBsFromAd(input));
+        input.addEventListener('input', () => syncBsFromAd(input));
+    });
+    (root || document).querySelectorAll('input.bs-np[data-ad-twin]').forEach(input => {
+        if (input.dataset.paired) return;
+        input.dataset.paired = '1';
+        input.addEventListener('change', () => syncAdFromBs(input));
+        input.addEventListener('blur', () => syncAdFromBs(input));
+    });
+}
+
+/** Refresh every B.S. box from its A.D. partner - used after filling a form. */
+function refreshDatePairs(root) {
+    if (!NP) return;
+    (root || document).querySelectorAll('input.bs-ad[data-bs-twin]')
+        .forEach(syncBsFromAd);
+}
+
+/* ------------------------------------------------------------
+   Suggested expiry dates
+
+   Each document type carries how long it normally runs for (Pollution 6
+   months, the rest 12 - editable in the admin). Entering the renewal date
+   fills the expiry in for you, but it is only ever a suggestion: the moment
+   you touch the expiry field yourself it stops being overwritten, because the
+   date printed on the paper always wins.
+   ------------------------------------------------------------ */
+function addMonths(iso, months) {
+    const parts = iso.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return '';
+    const [y, m, d] = parts;
+    const target = new Date(Date.UTC(y, m - 1 + months, d));
+    // Rolling onto a shorter month (31 Jan + 1 month) must not spill over.
+    if (target.getUTCDate() !== d) target.setUTCDate(0);
+    return target.toISOString().slice(0, 10);
+}
+
+/** Wire a renewal field to its expiry field for a given validity period. */
+function wireExpirySuggestion(renewalId, expiryId, months, hintId) {
+    const renewal = el(renewalId);
+    const expiry = el(expiryId);
+    if (!renewal || !expiry || !months) return;
+    if (renewal.dataset.suggests) return;
+    renewal.dataset.suggests = '1';
+
+    // Anything the user types into the expiry box makes it theirs for good.
+    expiry.addEventListener('input', () => {
+        if (!expiry.dataset.applyingSuggestion) expiry.dataset.manual = '1';
+    });
+
+    const suggest = () => {
+        if (!renewal.value) return;
+        if (expiry.dataset.manual === '1' && expiry.value) return;
+        const guess = addMonths(renewal.value, months);
+        if (!guess) return;
+        expiry.dataset.applyingSuggestion = '1';
+        expiry.value = guess;
+        expiry.dispatchEvent(new Event('input'));   // keeps the B.S. twin in step
+        delete expiry.dataset.applyingSuggestion;
+        const hint = hintId ? el(hintId) : null;
+        if (hint) {
+            hint.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> `
+                + `Suggested ${months} month${months === 1 ? '' : 's'} on — `
+                + `change it if the document says otherwise.`;
+        }
+    };
+    renewal.addEventListener('change', suggest);
+}
+
+function wireAllExpirySuggestions() {
+    DOC_TYPES.forEach(dt => {
+        wireExpirySuggestion(`doc-${dt.code}-renewal`, `doc-${dt.code}-expiry`,
+                             dt.default_validity_months, `doc-${dt.code}-hint`);
+    });
+}
+
+/** Forget "the user typed this" marks, so a fresh form suggests again. */
+function resetExpirySuggestions(root) {
+    (root || document).querySelectorAll('input.bs-ad').forEach(input => {
+        delete input.dataset.manual;
+    });
+    DOC_TYPES.forEach(dt => {
+        const hint = el(`doc-${dt.code}-hint`);
+        if (hint) hint.innerHTML = '';
+    });
+}
+
+/* Which calendar the fleet table shows. A.D. is the default, so the table
+   looks exactly as it always did unless the switch is turned on. */
+function preferredCalendar() {
+    try { return localStorage.getItem('vms_calendar') === 'bs' ? 'bs' : 'ad'; }
+    catch (e) { return 'ad'; }
+}
+
+function toggleCalendar() {
+    state.calendar = el('bsToggle').checked ? 'bs' : 'ad';
+    try { localStorage.setItem('vms_calendar', state.calendar); } catch (e) { /* private mode */ }
+    renderTable();
+}
+
+/* ------------------------------------------------------------
    Boot
    ------------------------------------------------------------ */
 document.addEventListener('DOMContentLoaded', async function () {
     formModal = new bootstrap.Modal(el('addVehicleModal'));
     viewModal = new bootstrap.Modal(el('viewVehicleModal'));
     renewModal = new bootstrap.Modal(el('renewModal'));
+    tyreChangeModal = new bootstrap.Modal(el('tyreChangeModal'));
     if (el('usersModal')) usersModal = new bootstrap.Modal(el('usersModal'));
     if (el('notificationsModal')) notificationsModal = new bootstrap.Modal(el('notificationsModal'));
 
@@ -124,10 +410,23 @@ document.addEventListener('DOMContentLoaded', async function () {
     el('modalFileInput').addEventListener('change', handleFileUpload);
     el('viewNoteInput').addEventListener('keydown', e => { if (e.key === 'Enter') addVehicleNote(); });
 
+    // Nepali dates: pair up the A.D./B.S. boxes and restore the table preference
+    wireDatePairs(document);
+    wireAllExpirySuggestions();
+    state.calendar = preferredCalendar();
+    const bsSwitch = el('bsToggle');
+    if (bsSwitch) bsSwitch.checked = state.calendar === 'bs';
+    if (!NP && bsSwitch) {
+        bsSwitch.disabled = true;
+        bsSwitch.parentElement.title = 'Nepali calendar data failed to load.';
+    }
+
     try {
         const boot = await apiGet(URLS.bootstrap);
         state.tyrePositions = boot.tyre_positions || [];
-    } catch (e) { /* non-fatal - the list is only used for suggestions */ }
+        state.tyreReasons = boot.tyre_reasons || [];
+        state.tyreOutcomes = boot.tyre_outcomes || [];
+    } catch (e) { /* non-fatal - these only populate dropdowns */ }
 
     loadVehicles();
 });
@@ -192,14 +491,24 @@ function filterTable(type, navNode) {
 
 function docCellHTML(doc) {
     if (!doc || !doc.expiry_date) return '<span class="text-muted">-</span>';
-    const date = esc(doc.expiry_date);
+
+    // A.D. is the default so the table reads exactly as it always has; the
+    // switch above the table promotes B.S. and demotes A.D. to a sub-line.
+    const showBs = state.calendar === 'bs' && doc.expiry_date_bs;
+    const primary = esc(showBs ? doc.expiry_date_bs : doc.expiry_date);
+    const secondary = showBs
+        ? `<span class="alt-date">${esc(doc.expiry_date)} A.D.</span>`
+        : '';
+    const hint = esc(`${doc.days_phrase} · ${doc.expiry_date} A.D. `
+                     + (doc.expiry_date_bs ? `= ${doc.expiry_date_bs} B.S.` : ''));
+
     if (doc.status === 'expired') {
-        return `<span class="text-danger fw-bold" title="${esc(doc.days_phrase)}">${date} <i class="fa-solid fa-triangle-exclamation"></i></span>`;
+        return `<span class="text-danger fw-bold" title="${hint}">${primary} <i class="fa-solid fa-triangle-exclamation"></i></span>${secondary}`;
     }
     if (doc.status === 'expiring') {
-        return `<span class="fw-bold" style="color: #d97706;" title="${esc(doc.days_phrase)}">${date} <i class="fa-solid fa-clock"></i></span>`;
+        return `<span class="fw-bold" style="color: #d97706;" title="${hint}">${primary} <i class="fa-solid fa-clock"></i></span>${secondary}`;
     }
-    return `<span title="${esc(doc.days_phrase)}">${date}</span>`;
+    return `<span title="${hint}">${primary}</span>${secondary}`;
 }
 
 function statusBadgeHTML(status) {
@@ -317,7 +626,8 @@ function addTyreRow(tyre) {
             </div>
             <div class="col-md-3">
                 <div class="date-label">Fitted Date</div>
-                <input type="date" class="form-control form-control-sm tyre-fitted-date" value="${esc(tyre.fitted_date)}">
+                <input type="date" class="form-control form-control-sm tyre-fitted-date tyre-date" value="${esc(tyre.fitted_date)}">
+                <span class="alt-date tyre-date-bs"></span>
             </div>
             <div class="col-md-3">
                 <div class="date-label">Fitted at km</div>
@@ -325,7 +635,8 @@ function addTyreRow(tyre) {
             </div>
             <div class="col-md-3">
                 <div class="date-label">Removed Date</div>
-                <input type="date" class="form-control form-control-sm tyre-removed-date" value="${esc(tyre.removed_date)}">
+                <input type="date" class="form-control form-control-sm tyre-removed-date tyre-date" value="${esc(tyre.removed_date)}">
+                <span class="alt-date tyre-date-bs"></span>
             </div>
             <div class="col-md-3">
                 <div class="date-label">Removed at km</div>
@@ -342,6 +653,27 @@ function addTyreRow(tyre) {
         </div>
     `;
     container.appendChild(div);
+    wireTyreDates(div);
+}
+
+/* Tyre dates are entered in A.D.; the Nepali date is shown underneath so you
+   can still check it against the paperwork. */
+function wireTyreDates(row) {
+    if (!NP) return;
+    row.querySelectorAll('input.tyre-date').forEach(input => {
+        const label = input.parentElement.querySelector('.tyre-date-bs');
+        const paint = () => {
+            const bs = input.value ? NP.fromAd(input.value) : null;
+            label.textContent = bs ? `${bs.str} B.S.` : '';
+            label.classList.toggle('approx', !!bs && !bs.verified);
+            label.title = bs && !bs.verified
+                ? `B.S. ${bs.year} is beyond the published almanac - may be a day out.`
+                : '';
+        };
+        input.addEventListener('change', paint);
+        input.addEventListener('input', paint);
+        paint();
+    });
 }
 
 function removeTyreRow(button) {
@@ -387,6 +719,8 @@ function resetVehicleForm() {
     state.existingAttachments = [];
     renderPreviews();
     showAlert('formAlert', '');
+    refreshDatePairs(el('vehicleForm'));   // clears the B.S. boxes too
+    resetExpirySuggestions(el('vehicleForm'));
 }
 
 function openAddModal() {
@@ -433,6 +767,12 @@ async function editVehicle(id) {
         setVal(`doc-${dt.code}-issuer`, doc.issued_by || '');
         setVal(`doc-${dt.code}-amount`, doc.amount || '');
         setVal(`doc-${dt.code}-notes`, doc.notes || '');
+        // A date already on record is the real one - never let a suggestion
+        // overwrite it if the renewal date is edited.
+        if (doc.expiry_date) {
+            const field = el(`doc-${dt.code}-expiry`);
+            if (field) field.dataset.manual = '1';
+        }
         if (doc.document_number || doc.issued_by || doc.amount || doc.notes) {
             const extra = el(`doc-${dt.code}-extra`);
             if (extra) extra.classList.remove('d-none');
@@ -444,6 +784,7 @@ async function editVehicle(id) {
 
     state.existingAttachments = (vehicle.attachments || []).slice();
     renderPreviews();
+    refreshDatePairs(el('vehicleForm'));   // fill every B.S. box from its A.D. twin
     formModal.show();
 }
 
@@ -460,6 +801,8 @@ async function saveVehicle() {
         documents[dt.code] = {
             renewal_date: val(`doc-${dt.code}-renewal`),
             expiry_date: val(`doc-${dt.code}-expiry`),
+            renewal_date_bs: val(`doc-${dt.code}-renewal-bs`),
+            expiry_date_bs: val(`doc-${dt.code}-expiry-bs`),
             document_number: val(`doc-${dt.code}-number`),
             issued_by: val(`doc-${dt.code}-issuer`),
             amount: val(`doc-${dt.code}-amount`),
@@ -476,6 +819,7 @@ async function saveVehicle() {
         driver_phone: val('modalDriverPhone'),
         driver_licence: val('modalDriverLicence'),
         driver_licence_expiry: val('modalDriverLicenceExpiry'),
+        driver_licence_expiry_bs: val('modalDriverLicenceExpiryBs'),
         odometer_km: val('modalOdometer'),
         owner_name: val('modalOwner'),
         remarks: val('modalRemarks'),
@@ -623,9 +967,26 @@ async function deleteExistingAttachment(id) {
 /* ------------------------------------------------------------
    View details
    ------------------------------------------------------------ */
+/** Nepali sub-line for a date, flagged when the B.S. year is only projected.
+    Renders as "22 Shrawan 2083 B.S. (2083-04-22)". */
+function bsLine(bsValue, longText) {
+    if (!bsValue) return '';
+    const year = parseInt(bsValue.slice(0, 4), 10);
+    const approx = NP && !NP.verified(year);
+    const mark = approx
+        ? ` <i class="fa-solid fa-circle-question approx-flag" title="B.S. ${year} is beyond the officially published almanac, so this may be a day out. The A.D. date is what the system stores and uses."></i>`
+        : '';
+    const text = longText
+        ? `${esc(longText)} B.S. (${esc(bsValue)})`
+        : `${esc(bsValue)} B.S.`;
+    return `<span class="alt-date${approx ? ' approx' : ''}">${text}${mark}</span>`;
+}
+
 function docStatusLine(doc) {
     if (!doc) return '<span class="text-muted">No data recorded</span>';
-    const renewal = doc.renewal_date || 'Not Set';
+    const renewal = doc.renewal_date
+        ? `${esc(doc.renewal_date)}${doc.renewal_date_bs ? ` <span class="text-muted">(${esc(doc.renewal_date_bs)} B.S.)</span>` : ''}`
+        : 'Not Set';
     let expiry = doc.expiry_date || 'Not Set';
     if (doc.expiry_date) {
         if (doc.status === 'expired') {
@@ -635,6 +996,7 @@ function docStatusLine(doc) {
         } else {
             expiry = `<span class="text-primary">${esc(doc.expiry_date)}</span>`;
         }
+        expiry += bsLine(doc.expiry_date_bs, doc.expiry_date_bs_long);
     }
     const extras = [];
     if (doc.document_number) extras.push(`No. ${esc(doc.document_number)}`);
@@ -654,7 +1016,11 @@ async function viewVehicle(id) {
         state.detail = data.vehicle;
     } catch (e) { toast(e.message, 'error'); return; }
 
-    const v = state.detail;
+    renderVehicleDetail(state.detail);
+    viewModal.show();
+}
+
+function renderVehicleDetail(v) {
     el('viewVehNo').innerText = v.veh_no;
     el('viewModel').innerText = v.model || 'N/A';
     el('viewChassis').innerText = v.chassis || 'N/A';
@@ -664,17 +1030,38 @@ async function viewVehicle(id) {
     el('viewDriverName').innerText = v.driver_name || 'Not assigned';
     el('viewDriverPhone').innerHTML = v.driver_phone
         ? `<a href="tel:${esc(v.driver_phone)}">${esc(v.driver_phone)}</a>` : 'N/A';
-    el('viewDriverLicence').innerText = v.driver_licence
-        ? `${v.driver_licence}${v.driver_licence_expiry ? ` (expires ${v.driver_licence_expiry})` : ''}`
+    el('viewDriverLicence').innerHTML = v.driver_licence
+        ? esc(v.driver_licence)
+          + (v.driver_licence_expiry
+              ? ` <span class="text-muted">(expires ${esc(v.driver_licence_expiry)})</span>`
+                + bsLine(v.driver_licence_expiry_bs)
+              : '')
         : 'N/A';
 
     const remarks = el('viewRemarks');
     remarks.innerText = v.remarks || 'None';
     remarks.className = v.remarks ? '' : 'text-muted';
 
-    el('viewDocuments').innerHTML = DOC_TYPES.map(dt => `
-        <p><strong>${esc(dt.name)}:</strong><br>${docStatusLine(v.documents[dt.code])}</p>
-    `).join('');
+    el('viewDocuments').innerHTML = DOC_TYPES.map(dt => {
+        const history = documentHistory(v, dt.name);
+        const count = history.renewals.length + history.changes.length;
+        return `
+        <div class="doc-block" id="docblock-${esc(dt.code)}">
+            <div class="doc-block-head" onclick="toggleDocHistory('${esc(dt.code)}')"
+                 title="Click to see everything that has happened to this document">
+                <strong>${esc(dt.name)}</strong>
+                <span class="doc-block-count">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    ${count} record${count === 1 ? '' : 's'}
+                    <i class="fa-solid fa-chevron-down doc-block-chevron"></i>
+                </span>
+            </div>
+            <div class="doc-block-body">${docStatusLine(v.documents[dt.code])}</div>
+            <div class="doc-block-history d-none" id="dochist-${esc(dt.code)}">
+                ${renderDocumentHistory(history)}
+            </div>
+        </div>`;
+    }).join('');
 
     // Tyres
     const tyres = v.tyres || [];
@@ -683,17 +1070,21 @@ async function viewVehicle(id) {
             <thead><tr>
                 <th>Position</th><th>Serial No.</th><th>Brand</th><th>Size</th>
                 <th>Fitted</th><th>Removed</th><th>Run</th><th>Status</th><th>Notes</th>
+                <th class="text-center">Change</th>
             </tr></thead>
-            <tbody>${tyres.map(t => `<tr>
+            <tbody>${tyres.map(t => `<tr${t.status === 'removed' ? ' class="text-muted"' : ''}>
                 <td>${esc(t.position) || '-'}</td>
                 <td><strong>${esc(t.serial_number) || '-'}</strong></td>
                 <td>${esc(t.brand) || '-'}</td>
                 <td>${esc(t.size) || '-'}</td>
-                <td>${esc(t.fitted_date) || '-'}${t.fitted_km !== '' ? `<span class="row-subtext">${esc(t.fitted_km)} km</span>` : ''}</td>
-                <td>${esc(t.removed_date) || '-'}${t.removed_km !== '' ? `<span class="row-subtext">${esc(t.removed_km)} km</span>` : ''}</td>
+                <td>${esc(t.fitted_date) || '-'}${bsLine(t.fitted_date_bs)}${t.fitted_km !== '' ? `<span class="row-subtext">${esc(t.fitted_km)} km</span>` : ''}</td>
+                <td>${esc(t.removed_date) || '-'}${bsLine(t.removed_date_bs)}${t.removed_km !== '' ? `<span class="row-subtext">${esc(t.removed_km)} km</span>` : ''}</td>
                 <td>${t.run_km !== null && t.run_km !== undefined ? `${t.run_km} km` : '-'}</td>
                 <td>${esc(t.status_display)}</td>
                 <td>${esc(t.notes) || '-'}</td>
+                <td class="text-center">${t.status === 'removed'
+                    ? '<span class="text-muted">—</span>'
+                    : `<button class="action-btn btn-renew" title="Record this tyre being changed" onclick="openTyreChangeModal(${t.id})"><i class="fa-solid fa-right-left"></i></button>`}</td>
             </tr>`).join('')}</tbody>
         </table>` : '<p class="text-muted mb-0">No tyre records.</p>';
 
@@ -730,18 +1121,18 @@ async function viewVehicle(id) {
             <tbody>${renewals.map(r => `<tr>
                 <td>${esc(r.recorded_at)}</td>
                 <td>${esc(r.document)}</td>
-                <td class="text-danger">${esc(r.previous_expiry) || '-'}</td>
-                <td class="fw-bold" style="color:#0f7b4f;">${esc(r.expiry_date) || '-'}</td>
+                <td class="text-danger">${esc(r.previous_expiry) || '-'}${bsLine(r.previous_expiry_bs)}</td>
+                <td class="fw-bold" style="color:#0f7b4f;">${esc(r.expiry_date) || '-'}${bsLine(r.expiry_date_bs)}</td>
                 <td>${r.amount ? 'Rs ' + esc(r.amount) : '-'}</td>
                 <td>${esc(r.note) || '-'}</td>
                 <td>${esc(r.recorded_by) || 'system'}</td>
             </tr>`).join('')}</tbody>
         </table>` : '<p class="text-muted mb-0">No renewals recorded yet. Use the green <i class="fa-solid fa-rotate"></i> button on the fleet table to log one.</p>';
 
+    renderTyreChanges(v.tyre_changes || []);
     renderHistory(v.logs || []);
 
     el('viewEditBtn').onclick = () => { viewModal.hide(); editVehicle(v.id); };
-    viewModal.show();
 }
 
 function renderHistory(logs) {
@@ -767,6 +1158,81 @@ function renderHistory(logs) {
             ${note}
         </div>`;
     }).join('');
+}
+
+/* ------------------------------------------------------------
+   Per-document history
+
+   Everything that has happened to one document: each renewal (what the expiry
+   was before, what it became, what it cost) and each individual field edit.
+   Both come from data already loaded with the vehicle, so opening one of these
+   costs nothing.
+   ------------------------------------------------------------ */
+function documentHistory(vehicle, docName) {
+    return {
+        name: docName,
+        renewals: (vehicle.renewals || []).filter(r => r.document === docName),
+        changes: (vehicle.logs || []).filter(
+            l => l.entity === 'document' && l.entity_label === docName),
+    };
+}
+
+function renderDocumentHistory(history) {
+    if (!history.renewals.length && !history.changes.length) {
+        return '<p class="text-muted mb-0" style="font-size:0.8rem;">'
+            + 'Nothing recorded for this document yet. Renewals and edits will appear here.</p>';
+    }
+
+    let html = '';
+
+    if (history.renewals.length) {
+        html += `<div class="doc-hist-title">Renewals</div>
+        <table class="detail-table mb-2">
+            <thead><tr>
+                <th>Recorded</th><th>Was Expiring</th><th>Renewed On</th>
+                <th>Now Expires</th><th>Amount</th><th>Narration</th><th>By</th>
+            </tr></thead>
+            <tbody>${history.renewals.map(r => `<tr>
+                <td class="text-nowrap">${esc(r.recorded_at)}</td>
+                <td class="text-danger">${esc(r.previous_expiry) || '-'}${bsLine(r.previous_expiry_bs)}</td>
+                <td>${esc(r.renewal_date) || '-'}${bsLine(r.renewal_date_bs)}</td>
+                <td class="fw-bold" style="color:#0f7b4f;">${esc(r.expiry_date) || '-'}${bsLine(r.expiry_date_bs)}</td>
+                <td>${r.amount ? 'Rs ' + esc(r.amount) : '-'}</td>
+                <td>${esc(r.note) || '-'}</td>
+                <td>${esc(r.recorded_by) || 'system'}</td>
+            </tr>`).join('')}</tbody>
+        </table>`;
+    }
+
+    if (history.changes.length) {
+        html += `<div class="doc-hist-title">Every change</div>
+        <div class="history-list" style="max-height:220px;">
+            ${history.changes.map(entry => {
+                const body = (entry.field && (entry.old_value || entry.new_value))
+                    ? `${esc(entry.field)}:
+                       <span class="old">${esc(entry.old_value) || 'blank'}</span>
+                       <i class="fa-solid fa-arrow-right mx-1" style="font-size:0.65rem;"></i>
+                       <span class="new">${esc(entry.new_value) || 'blank'}</span>`
+                    : esc(entry.note || entry.action_display);
+                return `<div class="history-item action-${esc(entry.action)}">
+                    <div class="history-meta">${esc(entry.created_at)} &middot; ${esc(entry.user)} &middot; ${esc(entry.action_display)}</div>
+                    <div class="history-body">${body}</div>
+                    ${entry.note && entry.field ? `<div class="history-meta"><i class="fa-solid fa-quote-left"></i> ${esc(entry.note)}</div>` : ''}
+                </div>`;
+            }).join('')}
+        </div>`;
+    }
+
+    return html;
+}
+
+function toggleDocHistory(code) {
+    const panel = el(`dochist-${code}`);
+    const block = el(`docblock-${code}`);
+    if (!panel) return;
+    const opening = panel.classList.contains('d-none');
+    panel.classList.toggle('d-none', !opening);
+    if (block) block.classList.toggle('open', opening);
 }
 
 async function addVehicleNote() {
@@ -810,6 +1276,19 @@ function openRenewModal(id, code) {
     setVal('renewDocNumber', '');
     setVal('renewAmount', '');
     setVal('renewNote', '');
+    delete el('renewExpiryDate').dataset.manual;
+
+    // wire the suggestion once
+    const renewalField = el('renewRenewalDate');
+    if (!renewalField.dataset.suggests) {
+        renewalField.dataset.suggests = '1';
+        renewalField.addEventListener('change', suggestRenewExpiry);
+        el('renewExpiryDate').addEventListener('input', function () {
+            if (!this.dataset.applyingSuggestion) this.dataset.manual = '1';
+        });
+    }
+
+    refreshDatePairs(el('renewModal'));
     onRenewDocChange();
     renewModal.show();
 }
@@ -819,26 +1298,66 @@ function onRenewDocChange() {
     const code = val('renewDocCode');
     const doc = vehicle && vehicle.documents ? vehicle.documents[code] : null;
     const hint = el('renewCurrent');
+    const moves = el('renewMovesNote');
+
     if (doc && doc.expiry_date) {
-        hint.innerHTML = `Currently expires <strong>${esc(doc.expiry_date)}</strong> (${esc(doc.days_phrase)}).`;
+        hint.innerHTML = `Currently expires <strong>${esc(doc.expiry_date)}</strong>`
+            + (doc.expiry_date_bs ? ` (${esc(doc.expiry_date_bs)} B.S.)` : '')
+            + ` — ${esc(doc.days_phrase)}.`;
+        moves.innerHTML = `<i class="fa-solid fa-box-archive"></i> `
+            + `The current expiry <strong>${esc(doc.expiry_date)}</strong> moves into the `
+            + `renewal record, and the countdown restarts from the new date below.`;
     } else {
         hint.innerHTML = 'No expiry date recorded yet for this document.';
+        moves.innerHTML = `<i class="fa-solid fa-box-archive"></i> `
+            + `Nothing to archive — this will be the first recorded validity.`;
     }
     if (doc && doc.document_number) setVal('renewDocNumber', doc.document_number);
+
+    // Re-point the suggestion at the newly selected document's validity period.
+    const expiry = el('renewExpiryDate');
+    delete expiry.dataset.manual;
+    const option = el('renewDocCode').selectedOptions[0];
+    state.renewValidity = option ? parseInt(option.dataset.validity, 10) || 0 : 0;
+    el('renewSuggestHint').innerHTML = '';
+    suggestRenewExpiry();
+}
+
+/** Fill the new expiry from the renewal date using this document's validity. */
+function suggestRenewExpiry() {
+    const renewal = val('renewRenewalDate');
+    const expiry = el('renewExpiryDate');
+    const months = state.renewValidity;
+    if (!renewal || !months) return;
+    if (expiry.dataset.manual === '1' && expiry.value) return;
+
+    const guess = addMonths(renewal, months);
+    if (!guess) return;
+    expiry.dataset.applyingSuggestion = '1';
+    expiry.value = guess;
+    expiry.dispatchEvent(new Event('input'));
+    delete expiry.dataset.applyingSuggestion;
+    el('renewSuggestHint').innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> `
+        + `Suggested ${months} month${months === 1 ? '' : 's'} from the renewal date — `
+        + `change it if the document says otherwise.`;
 }
 
 async function saveRenewal() {
     const id = val('renewVehicleId');
     const expiry = val('renewExpiryDate');
     if (!expiry) {
-        showAlert('renewAlert', 'Enter the new expiry date.');
+        showAlert('renewAlert', val('renewExpiryDateBs')
+            ? 'That Bikram Sambat expiry date could not be read. Use year-month-day, e.g. 2084-04-22.'
+            : 'Enter the new expiry date, in either A.D. or B.S.');
         return;
     }
     try {
         const data = await apiPost(`/api/vehicles/${id}/renew/`, {
             code: val('renewDocCode'),
             renewal_date: val('renewRenewalDate'),
+            renewal_date_bs: val('renewRenewalDateBs'),
             expiry_date: expiry,
+            expiry_date_bs: val('renewExpiryDateBs'),
             document_number: val('renewDocNumber'),
             amount: val('renewAmount'),
             note: val('renewNote'),
@@ -848,6 +1367,224 @@ async function saveRenewal() {
         renewModal.hide();
         await loadVehicles();
     } catch (e) { showAlert('renewAlert', e.message); }
+}
+
+/* ------------------------------------------------------------
+   Changing a tyre
+
+   This records a real-world event, so it lives here rather than in the edit
+   form: the old tyre is retired with its removal date and odometer, and the
+   new one is fitted in the same position. Same idea as Renew for documents.
+   ------------------------------------------------------------ */
+function openTyreChangeModal(tyreId) {
+    const v = state.detail;
+    if (!v) return;
+    showAlert('tyreChangeAlert', '');
+    setVal('tyreChangeVehicleId', v.id);
+    el('tyreChangeVehicleLabel').innerText = v.veh_no;
+
+    const fittable = (v.tyres || []).filter(t => t.status !== 'removed');
+    const options = ['<option value="">— nothing coming off (fitting a new tyre) —</option>'];
+    fittable.forEach(t => {
+        const bits = [t.position || 'no position', t.serial_number || 'no serial'];
+        if (t.brand) bits.push(t.brand);
+        options.push(`<option value="${t.id}"${String(t.id) === String(tyreId) ? ' selected' : ''}>${esc(bits.join(' · '))}</option>`);
+    });
+    el('tyreChangeOld').innerHTML = options.join('');
+
+    el('tyreChangeReason').innerHTML = (state.tyreReasons || [])
+        .map(r => `<option value="${esc(r.value)}">${esc(r.label)}</option>`).join('');
+    el('tyreChangeOutcome').innerHTML = (state.tyreOutcomes || [])
+        .map(r => `<option value="${esc(r.value)}">${esc(r.label)}</option>`).join('');
+
+    setVal('tyreChangeDate', todayISO());
+    setVal('tyreChangeOdo', v.odometer_km || '');
+    setVal('tyreChangeNewSerial', '');
+    setVal('tyreChangeNewBrand', '');
+    setVal('tyreChangeNewSize', '');
+    setVal('tyreChangeNewPrice', '');
+    setVal('tyreChangeNewNotes', '');
+    setVal('tyreChangeNarration', '');
+    setVal('tyreChangeCost', '');
+    state.noReplacement = false;
+    state.tyreChangeRun = 0;
+    el('tyreChangeRunningNote').innerHTML = '';
+    applyNoReplacement();
+    refreshDatePairs(el('tyreChangeModal'));
+    onTyreChangeOldSelect();
+    tyreChangeModal.show();
+}
+
+function selectedOldTyre() {
+    const id = val('tyreChangeOld');
+    if (!id || !state.detail) return null;
+    return (state.detail.tyres || []).find(t => String(t.id) === id) || null;
+}
+
+function onTyreChangeOldSelect() {
+    const tyre = selectedOldTyre();
+    const info = el('tyreChangeOldInfo');
+    if (!tyre) {
+        info.innerHTML = 'Nothing is being taken off — the new tyre will be added on its own.';
+    } else {
+        const parts = [];
+        if (tyre.brand || tyre.size) parts.push(esc([tyre.brand, tyre.size].filter(Boolean).join(' ')));
+        if (tyre.fitted_date) parts.push(`fitted ${esc(tyre.fitted_date)}`);
+        if (tyre.fitted_km !== '' && tyre.fitted_km !== null) parts.push(`at ${esc(tyre.fitted_km)} km`);
+        info.innerHTML = parts.length ? parts.join(' · ') : 'No fitting details recorded.';
+    }
+    updateRunKmHint();
+}
+
+function updateRunKmHint() {
+    const tyre = selectedOldTyre();
+    const hint = el('tyreChangeRunHint');
+    const odo = parseInt(val('tyreChangeOdo'), 10);
+    if (!tyre || Number.isNaN(odo) || tyre.fitted_km === '' || tyre.fitted_km === null) {
+        hint.innerHTML = '';
+        return;
+    }
+    const run = odo - Number(tyre.fitted_km);
+    hint.innerHTML = run < 0
+        ? `<span class="text-danger">That reading is ${Math.abs(run)} km <strong>below</strong> the fitting reading (${esc(tyre.fitted_km)} km) — check it.</span>`
+        : `This tyre will be recorded as having run <strong>${run.toLocaleString()} km</strong>.`;
+}
+
+function toggleNoReplacement() {
+    state.noReplacement = !state.noReplacement;
+    applyNoReplacement();
+}
+
+function applyNoReplacement() {
+    const off = !!state.noReplacement;
+    el('tyreChangeNewBlock').classList.toggle('d-none', off);
+    el('tyreChangeNoNew').classList.toggle('d-none', !off);
+    el('noReplacementLabel').innerText = off
+        ? 'Enter the new tyre instead' : 'No replacement fitted yet';
+}
+
+/** ``keepOpen`` records this tyre and immediately resets the form for the next
+    one, for the days when several tyres go on at once. Each one still becomes
+    its own separate record. */
+async function saveTyreChange(keepOpen) {
+    const id = val('tyreChangeVehicleId');
+    const changedDate = val('tyreChangeDate');
+    if (!changedDate) {
+        showAlert('tyreChangeAlert', val('tyreChangeDateBs')
+            ? 'That Bikram Sambat date could not be read. Use year-month-day, e.g. 2083-04-22.'
+            : 'Enter the date the tyre was changed.');
+        return;
+    }
+
+    const payload = {
+        old_tyre_id: val('tyreChangeOld') || null,
+        changed_date: changedDate,
+        changed_date_bs: val('tyreChangeDateBs'),
+        odometer_km: val('tyreChangeOdo'),
+        reason: val('tyreChangeReason'),
+        outcome: val('tyreChangeOutcome'),
+        narration: val('tyreChangeNarration'),
+        cost: val('tyreChangeCost'),
+    };
+    if (!state.noReplacement) {
+        payload.new_tyre = {
+            serial_number: val('tyreChangeNewSerial'),
+            brand: val('tyreChangeNewBrand'),
+            size: val('tyreChangeNewSize'),
+            price: val('tyreChangeNewPrice'),
+            notes: val('tyreChangeNewNotes'),
+        };
+    }
+
+    const button = el(keepOpen ? 'tyreChangeSaveAnotherBtn' : 'tyreChangeSaveBtn');
+    const label = button.innerHTML;
+    button.disabled = true;
+    button.innerText = 'Saving...';
+    try {
+        const data = await apiPost(`/api/vehicles/${id}/tyre-change/`, payload);
+        state.detail = data.vehicle;
+        state.tyreChangeRun = (state.tyreChangeRun || 0) + 1;
+        renderVehicleDetail(data.vehicle);     // refresh the details view behind
+        await loadVehicles();
+
+        if (keepOpen) {
+            const done = state.tyreChangeRun;
+            reopenTyreChangeForNext();
+            el('tyreChangeRunningNote').innerHTML =
+                `<i class="fa-solid fa-check text-success"></i> ${done} `
+                + `tyre change${done === 1 ? '' : 's'} recorded in this sitting.`;
+            toast('Recorded. Ready for the next tyre.', 'success');
+        } else {
+            toast('Tyre change recorded.', 'success');
+            tyreChangeModal.hide();
+        }
+    } catch (e) {
+        showAlert('tyreChangeAlert', e.message);
+    } finally {
+        button.disabled = false;
+        button.innerHTML = label;
+    }
+}
+
+/** Reset the change form for the next tyre, keeping date and odometer, since
+    tyres changed together share them. */
+function reopenTyreChangeForNext() {
+    const v = state.detail;
+    const keptDate = val('tyreChangeDate');
+    const keptOdo = val('tyreChangeOdo');
+    const keptNarration = val('tyreChangeNarration');
+
+    const fittable = (v.tyres || []).filter(t => t.status !== 'removed');
+    const options = ['<option value="">— nothing coming off (fitting a new tyre) —</option>'];
+    fittable.forEach(t => {
+        const bits = [t.position || 'no position', t.serial_number || 'no serial'];
+        if (t.brand) bits.push(t.brand);
+        options.push(`<option value="${t.id}">${esc(bits.join(' · '))}</option>`);
+    });
+    el('tyreChangeOld').innerHTML = options.join('');
+
+    setVal('tyreChangeNewSerial', '');
+    setVal('tyreChangeNewBrand', '');
+    setVal('tyreChangeNewSize', '');
+    setVal('tyreChangeNewPrice', '');
+    setVal('tyreChangeNewNotes', '');
+    setVal('tyreChangeCost', '');
+    setVal('tyreChangeDate', keptDate);
+    setVal('tyreChangeOdo', keptOdo);
+    setVal('tyreChangeNarration', keptNarration);
+    showAlert('tyreChangeAlert', '');
+    refreshDatePairs(el('tyreChangeModal'));
+    onTyreChangeOldSelect();
+}
+
+function renderTyreChanges(changes) {
+    const container = el('viewTyreChanges');
+    if (!changes || !changes.length) {
+        container.innerHTML = '<p class="text-muted mb-0">No tyre changes recorded yet. '
+            + 'Use <i class="fa-solid fa-right-left"></i> Change a Tyre above when one is replaced.</p>';
+        return;
+    }
+    container.innerHTML = `
+        <table class="detail-table">
+            <thead><tr>
+                <th>Date</th><th>Position</th><th>Off</th><th>On</th>
+                <th>Ran</th><th>Odometer</th><th>Reason</th><th>Old tyre</th>
+                <th>Cost</th><th>Narration</th><th>By</th>
+            </tr></thead>
+            <tbody>${changes.map(c => `<tr>
+                <td class="text-nowrap">${esc(c.changed_date)}${bsLine(c.changed_date_bs)}</td>
+                <td>${esc(c.position) || '-'}</td>
+                <td class="text-danger">${esc(c.old_label) || '-'}</td>
+                <td class="fw-bold" style="color:#0f7b4f;">${esc(c.new_label) || '<span class="text-muted fw-normal">not replaced</span>'}</td>
+                <td>${c.run_km !== null && c.run_km !== undefined ? `${c.run_km.toLocaleString()} km` : '-'}</td>
+                <td>${c.odometer_km !== '' ? `${esc(c.odometer_km)} km` : '-'}</td>
+                <td>${esc(c.reason_display)}</td>
+                <td>${esc(c.outcome_display)}</td>
+                <td>${c.cost ? 'Rs ' + esc(c.cost) : '-'}</td>
+                <td>${esc(c.narration) || '-'}</td>
+                <td>${esc(c.recorded_by) || 'system'}</td>
+            </tr>`).join('')}</tbody>
+        </table>`;
 }
 
 /* ------------------------------------------------------------

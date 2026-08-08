@@ -8,7 +8,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
 
-    <link rel="stylesheet" href="{% static 'fleet/style.css' %}">
+    <link rel="stylesheet" href="{% static 'fleet/style.css' %}?v={{ asset_version }}">
     <style>
         .cursor-pointer { cursor: pointer; }
         .doc-card { background-color: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
@@ -131,8 +131,15 @@
         <!-- Dashboard Area -->
         <div class="container-fluid mt-3">
             <!-- Separated Sub-header -->
-            <div class="dashboard-section-header mb-4">
-                Vehicle Management Dashboard
+            <div class="d-flex justify-content-between align-items-end flex-wrap mb-4">
+                <div class="dashboard-section-header">
+                    Vehicle Management Dashboard
+                </div>
+                <div class="today-stamp" title="{{ today_bs_full }}">
+                    <i class="fa-solid fa-calendar-day"></i>
+                    <strong>{{ today_bs_long }}</strong> B.S.
+                    <span class="today-stamp-ad">({{ today|date:"Y-m-d" }} A.D.)</span>
+                </div>
             </div>
 
             <!-- Dashboard Cards -->
@@ -176,7 +183,11 @@
                         <i class="fa-solid fa-list"></i> Fleet Inventory
                         <span id="currentFilterLabel" class="badge bg-secondary ms-2" style="font-size: 0.8rem;">Showing: All</span>
                     </h4>
-                    <div class="d-flex gap-2">
+                    <div class="d-flex gap-2 align-items-center">
+                        <div class="form-check form-switch mb-0 me-1" title="Show all dates in Bikram Sambat instead of A.D.">
+                            <input class="form-check-input" type="checkbox" id="bsToggle" onchange="toggleCalendar()">
+                            <label class="form-check-label" for="bsToggle" style="font-size: 0.82rem; color: #495057; white-space: nowrap;">B.S. dates</label>
+                        </div>
                         <button class="btn btn-outline-secondary" onclick="exportExcel()" title="Download the current view as an Excel workbook">
                             <i class="fa-solid fa-file-excel"></i> Export Excel
                         </button>
@@ -268,7 +279,16 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Licence Expiry</label>
-                                <input type="date" class="form-control" id="modalDriverLicenceExpiry">
+                                <div class="row g-1">
+                                    <div class="col-6">
+                                        <input type="date" class="form-control bs-ad" id="modalDriverLicenceExpiry" data-bs-twin="modalDriverLicenceExpiryBs" title="A.D.">
+                                        <div class="date-label mt-1">A.D.</div>
+                                    </div>
+                                    <div class="col-6">
+                                        <input type="text" inputmode="numeric" placeholder="2090-01-15" class="form-control bs-np" id="modalDriverLicenceExpiryBs" data-ad-twin="modalDriverLicenceExpiry" title="B.S.">
+                                        <div class="date-label mt-1">B.S.</div>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Odometer (km)</label>
@@ -294,14 +314,27 @@
                                 </a>
                             </div>
                             <div class="row g-2">
-                                <div class="col-md-6">
-                                    <div class="date-label">Renewal Date</div>
-                                    <input type="date" class="form-control form-control-sm" id="doc-{{ dt.code }}-renewal">
+                                <div class="col-md-3 col-6">
+                                    <div class="date-label">Renewal (A.D.)</div>
+                                    <input type="date" class="form-control form-control-sm bs-ad" id="doc-{{ dt.code }}-renewal" data-bs-twin="doc-{{ dt.code }}-renewal-bs">
                                 </div>
-                                <div class="col-md-6">
-                                    <div class="date-label">Expiry Date</div>
-                                    <input type="date" class="form-control form-control-sm" id="doc-{{ dt.code }}-expiry">
+                                <div class="col-md-3 col-6">
+                                    <div class="date-label">Renewal (B.S.)</div>
+                                    <input type="text" inputmode="numeric" placeholder="2082-01-15" class="form-control form-control-sm bs-np" id="doc-{{ dt.code }}-renewal-bs" data-ad-twin="doc-{{ dt.code }}-renewal">
                                 </div>
+                                <div class="col-md-3 col-6">
+                                    <div class="date-label">Expiry (A.D.)</div>
+                                    <input type="date" class="form-control form-control-sm bs-ad" id="doc-{{ dt.code }}-expiry" data-bs-twin="doc-{{ dt.code }}-expiry-bs">
+                                </div>
+                                <div class="col-md-3 col-6">
+                                    <div class="date-label">Expiry (B.S.)</div>
+                                    <input type="text" inputmode="numeric" placeholder="2083-01-14" class="form-control form-control-sm bs-np" id="doc-{{ dt.code }}-expiry-bs" data-ad-twin="doc-{{ dt.code }}-expiry">
+                                </div>
+                                {% if dt.default_validity_months %}
+                                <div class="col-12">
+                                    <div class="suggest-hint" id="doc-{{ dt.code }}-hint"></div>
+                                </div>
+                                {% endif %}
                             </div>
                             <div class="row g-2 mt-1 d-none" id="doc-{{ dt.code }}-extra">
                                 <div class="col-md-4">
@@ -380,8 +413,18 @@
                     </div>
 
                     <div class="mt-4 border-top pt-3">
-                        <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Tyre Numbers</h5>
-                        <div id="viewTyre"></div>
+                        <div class="d-flex justify-content-between align-items-center border-bottom pb-2">
+                            <h5 class="mb-0" style="color: #0d1b2a; font-weight: 600;">Tyre Numbers</h5>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openTyreChangeModal()">
+                                <i class="fa-solid fa-right-left"></i> Change a Tyre
+                            </button>
+                        </div>
+                        <div id="viewTyre" class="mt-2"></div>
+                    </div>
+
+                    <div class="mt-4 border-top pt-3">
+                        <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Tyre Change History</h5>
+                        <div id="viewTyreChanges"></div>
                     </div>
 
                     <div class="mt-4 border-top pt-3">
@@ -423,39 +466,175 @@
                     <div id="renewAlert" class="alert alert-danger d-none py-2" style="font-size: 0.85rem;"></div>
                     <input type="hidden" id="renewVehicleId">
                     <p class="mb-3"><strong id="renewVehicleLabel"></strong></p>
-                    <div class="row g-3">
-                        <div class="col-md-12">
-                            <label class="form-label">Document</label>
-                            <select class="form-select" id="renewDocCode" onchange="onRenewDocChange()">
-                                {% for dt in doc_types %}<option value="{{ dt.code }}">{{ dt.name }}</option>{% endfor %}
-                            </select>
-                            <div class="date-label mt-1" id="renewCurrent"></div>
+
+                    <div class="doc-card">
+                        <div class="doc-title">Which Document</div>
+                        <select class="form-select form-select-sm" id="renewDocCode" onchange="onRenewDocChange()">
+                            {% for dt in doc_types %}<option value="{{ dt.code }}" data-validity="{{ dt.default_validity_months }}">{{ dt.name }}</option>{% endfor %}
+                        </select>
+                        <div class="date-label mt-2" id="renewCurrent"></div>
+                        <div class="moves-to-record mt-2" id="renewMovesNote"></div>
+                    </div>
+
+                    <div class="doc-card">
+                        <div class="doc-title">New Validity</div>
+                        <div class="row g-2">
+                            <div class="col-md-3 col-6">
+                                <div class="date-label">Renewed On (A.D.)</div>
+                                <input type="date" class="form-control form-control-sm bs-ad" id="renewRenewalDate" data-bs-twin="renewRenewalDateBs">
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <div class="date-label">Renewed On (B.S.)</div>
+                                <input type="text" inputmode="numeric" placeholder="2083-04-22" class="form-control form-control-sm bs-np" id="renewRenewalDateBs" data-ad-twin="renewRenewalDate">
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <div class="date-label">New Expiry (A.D.) <span class="text-danger">*</span></div>
+                                <input type="date" class="form-control form-control-sm bs-ad" id="renewExpiryDate" data-bs-twin="renewExpiryDateBs">
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <div class="date-label">New Expiry (B.S.)</div>
+                                <input type="text" inputmode="numeric" placeholder="2084-04-22" class="form-control form-control-sm bs-np" id="renewExpiryDateBs" data-ad-twin="renewExpiryDate">
+                            </div>
+                            <div class="col-12">
+                                <div class="suggest-hint" id="renewSuggestHint"></div>
+                            </div>
                         </div>
-                        <div class="col-md-6">
-                            <div class="date-label">Renewal Date</div>
-                            <input type="date" class="form-control form-control-sm" id="renewRenewalDate">
-                        </div>
-                        <div class="col-md-6">
-                            <div class="date-label">New Expiry Date <span class="text-danger">*</span></div>
-                            <input type="date" class="form-control form-control-sm" id="renewExpiryDate">
-                        </div>
-                        <div class="col-md-6">
-                            <div class="date-label">Document / Bill No.</div>
-                            <input type="text" class="form-control form-control-sm" id="renewDocNumber">
-                        </div>
-                        <div class="col-md-6">
-                            <div class="date-label">Amount Paid</div>
-                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="renewAmount">
-                        </div>
-                        <div class="col-md-12">
-                            <div class="date-label">Note</div>
-                            <input type="text" class="form-control form-control-sm" id="renewNote" placeholder="Where it was renewed, who did it, anything worth remembering">
+                    </div>
+
+                    <div class="doc-card">
+                        <div class="doc-title">Details</div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <div class="date-label">Document / Bill No.</div>
+                                <input type="text" class="form-control form-control-sm" id="renewDocNumber">
+                            </div>
+                            <div class="col-md-6">
+                                <div class="date-label">Amount Paid</div>
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="renewAmount">
+                            </div>
+                            <div class="col-md-12">
+                                <div class="date-label">Narration</div>
+                                <textarea class="form-control form-control-sm" id="renewNote" rows="2" placeholder="e.g. Renewed at Bagmati Transport Office, paid Rs 24,500, receipt with Saroj"></textarea>
+                            </div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-success px-4" onclick="saveRenewal()">Save Renewal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Tyre Modal -->
+    <div class="modal fade" id="tyreChangeModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #0d1b2a;">
+                    <h5 class="modal-title"><i class="fa-solid fa-right-left"></i> Change a Tyre</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="tyreChangeAlert" class="alert alert-danger d-none py-2" style="font-size: 0.85rem;"></div>
+                    <input type="hidden" id="tyreChangeVehicleId">
+                    <p class="mb-3"><strong id="tyreChangeVehicleLabel"></strong></p>
+
+                    <div class="doc-card">
+                        <div class="doc-title">Tyre Coming Off</div>
+                        <div class="row g-2">
+                            <div class="col-md-12">
+                                <div class="date-label">Which tyre</div>
+                                <select class="form-select form-select-sm" id="tyreChangeOld" onchange="onTyreChangeOldSelect()"></select>
+                                <div class="date-label mt-1" id="tyreChangeOldInfo"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="date-label">Why it was changed</div>
+                                <select class="form-select form-select-sm" id="tyreChangeReason"></select>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="date-label">What happened to it</div>
+                                <select class="form-select form-select-sm" id="tyreChangeOutcome"></select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="doc-card">
+                        <div class="doc-title">When</div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <div class="date-label">Date changed (A.D.) <span class="text-danger">*</span></div>
+                                <input type="date" class="form-control form-control-sm bs-ad" id="tyreChangeDate" data-bs-twin="tyreChangeDateBs">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="date-label">Date changed (B.S.)</div>
+                                <input type="text" inputmode="numeric" placeholder="2083-04-22" class="form-control form-control-sm bs-np" id="tyreChangeDateBs" data-ad-twin="tyreChangeDate">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="date-label">Odometer now (km)</div>
+                                <input type="number" min="0" class="form-control form-control-sm" id="tyreChangeOdo" oninput="updateRunKmHint()">
+                            </div>
+                            <div class="col-md-12">
+                                <div class="date-label" id="tyreChangeRunHint"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="doc-card">
+                        <div class="doc-title d-flex justify-content-between align-items-center">
+                            <span>New Tyre Going On</span>
+                            <a href="javascript:void(0)" class="link-gold" style="font-size: 0.78rem;" onclick="toggleNoReplacement()">
+                                <i class="fa-solid fa-ban"></i> <span id="noReplacementLabel">No replacement fitted yet</span>
+                            </a>
+                        </div>
+                        <div id="tyreChangeNewBlock">
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <div class="date-label">Tyre / Serial Number</div>
+                                    <input type="text" class="form-control form-control-sm" id="tyreChangeNewSerial">
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="date-label">Brand</div>
+                                    <input type="text" class="form-control form-control-sm" id="tyreChangeNewBrand">
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="date-label">Size</div>
+                                    <input type="text" class="form-control form-control-sm" id="tyreChangeNewSize" placeholder="1000-20">
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="date-label">Price</div>
+                                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="tyreChangeNewPrice">
+                                </div>
+                                <div class="col-md-8">
+                                    <div class="date-label">Notes on the new tyre</div>
+                                    <input type="text" class="form-control form-control-sm" id="tyreChangeNewNotes">
+                                </div>
+                            </div>
+                        </div>
+                        <div id="tyreChangeNoNew" class="date-label d-none">
+                            The position will be left empty until a tyre is fitted. Record the new one later with this same screen.
+                        </div>
+                    </div>
+
+                    <div class="doc-card">
+                        <div class="doc-title">Narration</div>
+                        <textarea class="form-control form-control-sm" id="tyreChangeNarration" rows="2" placeholder="e.g. Burst near Barhabise, replaced at Ram Tyre House, fitting Rs 800"></textarea>
+                        <div class="row g-2 mt-1">
+                            <div class="col-md-4">
+                                <div class="date-label">Total cost of the change</div>
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="tyreChangeCost">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <span class="me-auto date-label" id="tyreChangeRunningNote"></span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-primary" id="tyreChangeSaveAnotherBtn" onclick="saveTyreChange(true)"
+                            title="Record this one and stay here to do the next tyre">
+                        <i class="fa-solid fa-plus"></i> Save &amp; Change Another
+                    </button>
+                    <button type="button" class="btn btn-primary px-4" style="background-color: #0d1b2a; border: none;" id="tyreChangeSaveBtn" onclick="saveTyreChange()">Record Change</button>
                 </div>
             </div>
         </div>
@@ -671,7 +850,10 @@
                                 <div class="token-hint mt-1">
                                     Placeholders: <code>{veh_no}</code> <code>{model}</code> <code>{document}</code>
                                     <code>{expiry}</code> <code>{days}</code> <code>{state}</code>
-                                    <code>{driver}</code> <code>{today}</code>
+                                    <code>{driver}</code> <code>{today}</code><br>
+                                    Nepali dates: <code>{expiry_bs}</code> (2084-04-22)
+                                    <code>{expiry_np}</code> (22 Shrawan 2084)
+                                    <code>{renewal_bs}</code> <code>{today_bs}</code>
                                 </div>
                             </div>
                         </div>
@@ -728,6 +910,7 @@
 
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    {{ nepali_payload|json_script:"nepaliCalendarData" }}
     <script>
         window.VMS_URLS = {
             bootstrap: "{% url 'fleet:bootstrap' %}",
@@ -745,12 +928,13 @@
             logout: "{% url 'fleet:logout' %}"
         };
         window.VMS_DOC_TYPES = [
-            {% for dt in doc_types %}{"code": "{{ dt.code|escapejs }}", "name": "{{ dt.name|escapejs }}", "short_name": "{{ dt.short_name|escapejs }}", "show_in_table": {{ dt.show_in_table|yesno:"true,false" }}, "alert_days": {{ dt.alert_days }}}{% if not forloop.last %},{% endif %}{% endfor %}
+            {% for dt in doc_types %}{"code": "{{ dt.code|escapejs }}", "name": "{{ dt.name|escapejs }}", "short_name": "{{ dt.short_name|escapejs }}", "show_in_table": {{ dt.show_in_table|yesno:"true,false" }}, "alert_days": {{ dt.alert_days }}, "default_validity_months": {{ dt.default_validity_months }}}{% if not forloop.last %},{% endif %}{% endfor %}
         ];
         window.VMS_ALERT_DAYS = {{ alert_days }};
         window.VMS_IS_ADMIN = {{ is_admin|yesno:"true,false" }};
         window.VMS_USERNAME = "{{ request.user.username|escapejs }}";
+        window.VMS_TODAY = { ad: "{{ today|date:'Y-m-d' }}", bs: "{{ today_bs }}" };
     </script>
-    <script src="{% static 'fleet/app.js' %}"></script>
+    <script src="{% static 'fleet/app.js' %}?v={{ asset_version }}"></script>
 </body>
 </html>

@@ -17,6 +17,7 @@ from django.http import HttpResponseBadRequest, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from . import nepali_date as bs
 from . import services as svc
 from .exports import workbook_response
 from .models import (
@@ -27,6 +28,7 @@ from .models import (
     SMSLog,
     SMSSettings,
     Tyre,
+    TyreChange,
     Vehicle,
     VehicleDocument,
 )
@@ -95,13 +97,20 @@ def bootstrap(request):
                 'code': dt.code, 'name': dt.name, 'short_name': dt.short_name,
                 'order': dt.order, 'show_in_table': dt.show_in_table,
                 'alert_days': dt.alert_days,
+                'default_validity_months': dt.default_validity_months,
             }
             for dt in doc_types
         ],
         alert_days=cfg.alert_days or django_settings.VMS_ALERT_DAYS,
         tyre_positions=TYRE_POSITION_SUGGESTIONS,
+        tyre_reasons=[{'value': v, 'label': l} for v, l in TyreChange.REASON_CHOICES],
+        tyre_outcomes=[{'value': v, 'label': l} for v, l in TyreChange.OUTCOME_CHOICES],
         sms={'enabled': cfg.enabled, 'live': cfg.is_live,
              'recipients': AlertRecipient.objects.filter(is_active=True).count()},
+        nepali_calendar=bs.browser_payload(),
+        today={'ad': timezone.localdate().isoformat(),
+               'bs': svc.bs_iso(timezone.localdate()),
+               'bs_long': svc.bs_long(timezone.localdate())},
     )
 
 
@@ -171,8 +180,9 @@ def _vehicle_updates(data):
             updates[field] = svc.clean_str(data.get(field), limit)
     if 'remarks' in data:
         updates['remarks'] = svc.clean_str(data.get('remarks'))
-    if 'driver_licence_expiry' in data:
-        updates['driver_licence_expiry'] = svc.parse_date(data.get('driver_licence_expiry'))
+    if 'driver_licence_expiry' in data or 'driver_licence_expiry_bs' in data:
+        updates['driver_licence_expiry'] = svc.parse_date_either(
+            data.get('driver_licence_expiry'), data.get('driver_licence_expiry_bs'))
     if 'odometer_km' in data:
         updates['odometer_km'] = svc.parse_int(data.get('odometer_km'))
     if 'is_active' in data:
@@ -197,13 +207,21 @@ def _save_documents(vehicle, doc_payload, user, note, *, creating):
         updates = {
             'document_number': svc.clean_str(values.get('document_number'), 80),
             'issued_by': svc.clean_str(values.get('issued_by'), 120),
-            'renewal_date': svc.parse_date(values.get('renewal_date')),
-            'expiry_date': svc.parse_date(values.get('expiry_date')),
+            'renewal_date': svc.parse_date_either(
+                values.get('renewal_date'), values.get('renewal_date_bs')),
+            'expiry_date': svc.parse_date_either(
+                values.get('expiry_date'), values.get('expiry_date_bs')),
             'amount': svc.parse_decimal(values.get('amount')),
             'notes': svc.clean_str(values.get('notes')),
         }
-        # Only send keys the client actually supplied (quick-renew sends a subset).
-        updates = {k: v for k, v in updates.items() if k in values}
+        # Only send keys the client actually supplied (quick-renew sends a
+        # subset). A BS-only date counts as supplying the AD field.
+        supplied = set(values)
+        if 'renewal_date_bs' in supplied:
+            supplied.add('renewal_date')
+        if 'expiry_date_bs' in supplied:
+            supplied.add('expiry_date')
+        updates = {k: v for k, v in updates.items() if k in supplied}
 
         if created and not any(v not in (None, '') for v in updates.values()):
             # Nothing entered for this document type - keep the empty shell,
@@ -251,9 +269,11 @@ def _save_tyres(vehicle, tyre_payload, user, note):
             'serial_number': svc.clean_str(row.get('serial_number'), 80),
             'brand': svc.clean_str(row.get('brand'), 80),
             'size': svc.clean_str(row.get('size'), 40),
-            'fitted_date': svc.parse_date(row.get('fitted_date')),
+            'fitted_date': svc.parse_date_either(
+                row.get('fitted_date'), row.get('fitted_date_bs')),
             'fitted_km': svc.parse_int(row.get('fitted_km')),
-            'removed_date': svc.parse_date(row.get('removed_date')),
+            'removed_date': svc.parse_date_either(
+                row.get('removed_date'), row.get('removed_date_bs')),
             'removed_km': svc.parse_int(row.get('removed_km')),
             'status': (row.get('status') or Tyre.STATUS_ACTIVE),
             'price': svc.parse_decimal(row.get('price')),
@@ -421,12 +441,13 @@ def vehicle_renew(request, pk):
             return fail('Unknown document type.')
         doc = VehicleDocument.objects.create(vehicle=vehicle, doc_type=dt)
 
-    new_expiry = svc.parse_date(data.get('expiry_date'))
+    new_expiry = svc.parse_date_either(data.get('expiry_date'), data.get('expiry_date_bs'))
     if not new_expiry:
         return fail('A new expiry date is required to record a renewal.')
 
     previous_renewal, previous_expiry = doc.renewal_date, doc.expiry_date
-    doc.renewal_date = svc.parse_date(data.get('renewal_date')) or timezone.localdate()
+    doc.renewal_date = svc.parse_date_either(
+        data.get('renewal_date'), data.get('renewal_date_bs')) or timezone.localdate()
     doc.expiry_date = new_expiry
     if data.get('document_number'):
         doc.document_number = svc.clean_str(data.get('document_number'), 80)
@@ -444,6 +465,74 @@ def vehicle_renew(request, pk):
     )
     vehicle = svc.vehicle_queryset().get(pk=vehicle.pk)
     return ok(vehicle=svc.serialize_vehicle(vehicle, include_detail=True))
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def tyre_change(request, pk):
+    """Record a tyre being changed: retire the old one, fit the new one."""
+    data = body(request)
+    try:
+        vehicle = Vehicle.objects.get(pk=pk)
+    except Vehicle.DoesNotExist:
+        return fail('Vehicle not found.', status=404)
+
+    old_tyre = None
+    old_id = svc.parse_int(data.get('old_tyre_id'))
+    if old_id:
+        old_tyre = Tyre.objects.filter(pk=old_id, vehicle=vehicle).first()
+        if not old_tyre:
+            return fail('That tyre is not on this vehicle.')
+
+    changed_date = svc.parse_date_either(
+        data.get('changed_date'), data.get('changed_date_bs'))
+    if not changed_date:
+        return fail('Enter the date the tyre was changed, in either A.D. or B.S.')
+
+    new_data = data.get('new_tyre') or {}
+    has_new = any(svc.clean_str(new_data.get(f))
+                  for f in ('serial_number', 'brand', 'size'))
+    if not old_tyre and not has_new:
+        return fail('Nothing to record - pick the tyre coming off, or enter the one going on.')
+
+    reason = svc.clean_str(data.get('reason')) or 'worn'
+    if reason not in dict(TyreChange.REASON_CHOICES):
+        reason = 'other'
+    outcome = svc.clean_str(data.get('outcome')) or TyreChange.OUTCOME_SCRAPPED
+    if outcome not in dict(TyreChange.OUTCOME_CHOICES):
+        outcome = TyreChange.OUTCOME_SCRAPPED
+
+    odometer = svc.parse_int(data.get('odometer_km'))
+    if (odometer is not None and old_tyre and old_tyre.fitted_km is not None
+            and odometer < old_tyre.fitted_km):
+        return fail(
+            f'The odometer reading ({odometer} km) is lower than when this tyre was '
+            f'fitted ({old_tyre.fitted_km} km). Check the reading.'
+        )
+
+    change = svc.change_tyre(
+        vehicle, old_tyre,
+        changed_date=changed_date,
+        odometer_km=odometer,
+        reason=reason,
+        outcome=outcome,
+        narration=svc.clean_str(data.get('narration')),
+        cost=svc.parse_decimal(data.get('cost')),
+        new_tyre_data=new_data if has_new else None,
+        user=request.user,
+    )
+
+    # Keep the vehicle's odometer moving forward if this reading is newer.
+    if odometer is not None and (vehicle.odometer_km or 0) < odometer:
+        vehicle.odometer_km = odometer
+        vehicle.save(update_fields=['odometer_km'])
+
+    vehicle = svc.vehicle_queryset().get(pk=vehicle.pk)
+    return ok(
+        vehicle=svc.serialize_vehicle(vehicle, include_detail=True),
+        change=svc.serialize_tyre_change(change),
+    )
 
 
 @login_required

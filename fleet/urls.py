@@ -19,6 +19,7 @@ urlpatterns = [
     path('api/vehicles/<int:pk>/delete/', api.vehicle_delete, name='vehicle_delete'),
     path('api/vehicles/<int:pk>/renew/', api.vehicle_renew, name='vehicle_renew'),
     path('api/vehicles/<int:pk>/note/', api.vehicle_note, name='vehicle_note'),
+    path('api/vehicles/<int:pk>/tyre-change/', api.tyre_change, name='tyre_change'),
     path('api/attachments/<int:pk>/delete/', api.attachment_delete, name='attachment_delete'),
     path('api/activity/', api.activity_feed, name='activity_feed'),
 

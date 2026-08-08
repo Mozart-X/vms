@@ -77,7 +77,7 @@ and have them open `http://<this-computer's-IP>:8000`.
 | Button | What it does |
 |---|---|
 | 👁 View | Full details: documents, tyres, photos, renewal history, change history |
-| 🔄 Renew | Records a renewal — old expiry → new expiry, amount, note. Use this rather than editing when a document is renewed |
+| 🔄 Renew | Records a renewal — old expiry → new expiry, amount, narration. Use this rather than editing when a document is renewed |
 | ✏️ Edit | Change any field. Every change is written to the vehicle's history |
 | 🗑 Delete | Removes the vehicle. Its history is kept |
 
@@ -95,6 +95,53 @@ and have them open `http://<this-computer's-IP>:8000`.
 * **Reason For This Update** (edit only) — free text saved alongside the change
   history so you can see *why* something changed.
 
+### Changing a tyre
+
+Tyres are individual records, so you change one, two, or all of them — the
+others are untouched, and every change becomes its own row in the history.
+
+Open a vehicle (👁 View) and use **Change a Tyre**, or the 🔄 button on any
+tyre row. Fill in:
+
+* **which tyre is coming off**, why (worn, puncture, burst, damage, uneven wear,
+  rotation, upgrade), and what happened to it — scrapped, kept as spare, sent
+  for retreading, or sold
+* **when** it was changed (A.D. or B.S.) and the odometer reading
+* **the new tyre** going on — serial, brand, size, price. Or tick *No
+  replacement fitted yet* if the position is being left empty for now
+* **narration** — what happened, where it was done, what it cost
+
+Saving it retires the old tyre with its removal date and reading, fits the new
+one in the same position, and works out how far the old one ran. A tyre kept as
+a spare is relabelled rather than scrapped, so it stays in your stock.
+
+Changing several at once? **Save & Change Another** keeps the screen open and
+carries the date, odometer and narration over to the next tyre.
+
+It all lands in **Tyre Change History** on the vehicle, and on the *Tyre
+Changes* sheet in Excel.
+
+### Document history
+
+In the details view each document is a panel you can click open. Inside is
+everything that has ever happened to that one document: every renewal (what it
+was expiring, what it became, what it cost, who recorded it) and every
+individual field edit with its before and after value.
+
+### Suggested expiry dates
+
+Each document type knows how long it normally runs for — Pollution 6 months,
+the rest 12. Enter the renewal date and the expiry fills itself in, with a note
+saying it was suggested.
+
+It is only ever a suggestion. **The moment you touch the expiry date yourself it
+stops being suggested**, and a date already on record is never overwritten. The
+date printed on the paper always wins — the countdown, colours and reminders all
+run off whatever expiry is actually saved.
+
+To change how long a type runs for, edit **Default validity months** on the
+document type in the admin. Set it to 0 to stop suggesting for that document.
+
 ### Change history — the "details keeper"
 Every save records what changed, from what, to what, by whom and when. Renewals
 additionally get their own row in **Renewal History** showing the previous
@@ -105,6 +152,52 @@ Nothing is silently lost: deleting a vehicle keeps its history, and a full
 Excel export includes the history of deleted vehicles too.
 
 ---
+
+## 3b. Nepali dates (Bikram Sambat)
+
+Nepali paperwork is issued in B.S., so every date in the system can be read and
+entered that way.
+
+**Entering dates.** Each date on the Add/Edit form and the Renew screen is a
+pair: an A.D. box and a B.S. box side by side. Fill in whichever matches the
+document in front of you and the other fills itself. The B.S. box accepts
+`2083-04-22`, `2083/4/22`, `2083.4.22` and Devanagari digits (`२०८३-०४-२२`),
+and tidies whatever you type into `YYYY-MM-DD`. If what you type isn't a real
+B.S. date the box turns red and the A.D. box is left empty — it will never
+guess.
+
+**Seeing dates.** Today's Nepali date sits above the dashboard. The **B.S.
+dates** switch above the fleet table flips the whole table to Bikram Sambat
+(with the A.D. date underneath); leave it off and the table looks exactly as it
+always has. The details screen always shows both. The Excel export carries B.S.
+columns on the Documents, Expiry Report, Tyres and Renewals sheets.
+
+**In SMS reminders**, use `{expiry_bs}` for `2084-04-22`, `{expiry_np}` for
+`22 Shrawan 2084`, plus `{renewal_bs}` and `{today_bs}`.
+
+### How accurate is it?
+
+B.S. month lengths are irregular (29–32 days) and are fixed by Nepal's almanac
+committee rather than by any formula, so they have to be tabulated.
+
+| Range | | |
+|---|---|---|
+| **BS 1975–2083** | AD 1918 – 2027 | **Cross-verified.** Two independent published tables agree exactly here, and all eleven test dates check out |
+| **BS 1901–2199** | AD 1844 – 2143 | Supported. Outside the window above the calendar is a projection and can be a day out |
+
+The eleven test dates are events whose B.S. and A.D. forms are both publicly
+documented — the 2072 Gorkha earthquake, Constitution Day 2072, the 2065
+republic declaration, four fiscal-year starts, National Paddy Day 2081, Maghe
+Sankranti 2081 and the 2076 lockdown.
+
+Dates in the projected range are still shown, marked with a small **?** you can
+hover for an explanation. This only affects how a date is *displayed*: **A.D. is
+what the system stores**, and every expiry calculation, status colour, filter
+and SMS reminder runs on the A.D. date. A projected B.S. year can never make a
+document expire on the wrong day.
+
+`check-setup.bat` re-runs the conversion tests, so you can confirm this yourself
+on any machine.
 
 ## 4. SMS expiry reminders
 
@@ -189,11 +282,15 @@ are applied. Six sheets:
 | Sheet | Contents |
 |---|---|
 | Fleet Summary | One row per vehicle, every document expiry as a column, colour-coded |
-| Documents | Full document register with days left and amounts |
+| Documents | Full document register with days left, amounts and B.S. dates |
 | Expiry Report | Only expiring/expired documents, most urgent first, with driver phone |
 | Tyres | Tyre register including run-km |
+| Tyre Changes | Every tyre change: off, on, km run, reason, cost, narration |
 | Change History | Who changed what, when |
 | Renewals | Every renewal with previous and new expiry |
+
+Fleet Summary keeps its expiry columns in A.D. so Excel can sort and filter them
+as real dates; the B.S. equivalents are on the Documents sheet.
 
 ---
 
@@ -265,6 +362,8 @@ send-alerts.bat         daily reminder job for Task Scheduler
 vms/settings.py         configuration (timezone, upload limits, alert window)
 fleet/models.py         Vehicle, VehicleDocument, Tyre, ActivityLog, SMSSettings ...
 fleet/services.py       expiry logic, change tracking, serialisation
+fleet/nepali_date.py    Bikram Sambat conversion
+fleet/bs_calendar_data.py  the B.S. calendar table (generated, do not edit)
 fleet/api.py            JSON endpoints used by the dashboard
 fleet/views.py          login + dashboard pages
 fleet/sms.py            SMS gateway and reminder dispatch

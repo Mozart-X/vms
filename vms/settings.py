@@ -28,6 +28,27 @@ CSRF_TRUSTED_ORIGINS = [
     o.strip() for o in env('VMS_CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()
 ]
 
+# Behind Cloudflare + a tunnel + nginx, the request reaches Django as plain
+# HTTP even though the browser used HTTPS. Without this Django believes the
+# connection is insecure, which breaks CSRF on the login form.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+USE_X_FORWARDED_HOST = env_bool('VMS_USE_FORWARDED_HOST', False)
+
+# Cookies go secure-only once DEBUG is off, since the public address is HTTPS.
+# NOTE: with this on you cannot log in over plain http:// - if you need to test
+# against the raw LAN address, set VMS_SECURE_COOKIES=0 for that session.
+SESSION_COOKIE_SECURE = env_bool('VMS_SECURE_COOKIES', not DEBUG)
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = False          # the dashboard reads the token via JS
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+
+# Cloudflare already forces HTTPS in front of us, so Django-side redirect and
+# HSTS stay off unless you deliberately turn them on.
+SECURE_SSL_REDIRECT = env_bool('VMS_SSL_REDIRECT', False)
+SECURE_HSTS_SECONDS = int(env('VMS_HSTS_SECONDS', '0') or 0)
+
 # --- Applications ---------------------------------------------------------
 INSTALLED_APPS = [
     'django.contrib.admin',

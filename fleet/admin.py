@@ -10,6 +10,7 @@ from .models import (
     SMSLog,
     SMSSettings,
     Tyre,
+    TyreChange,
     Vehicle,
     VehicleDocument,
 )
@@ -59,8 +60,9 @@ class VehicleAdmin(admin.ModelAdmin):
 @admin.register(DocumentType)
 class DocumentTypeAdmin(admin.ModelAdmin):
     list_display = ('name', 'code', 'short_name', 'order', 'show_in_table', 'alert_days',
-                    'is_active')
-    list_editable = ('order', 'show_in_table', 'alert_days', 'is_active')
+                    'default_validity_months', 'is_active')
+    list_editable = ('order', 'show_in_table', 'alert_days', 'default_validity_months',
+                     'is_active')
     prepopulated_fields = {'code': ('name',)}
 
 
@@ -89,6 +91,15 @@ class TyreAdmin(admin.ModelAdmin):
                     'fitted_date', 'run_km')
     list_filter = ('status', 'brand')
     search_fields = ('vehicle__veh_no', 'serial_number', 'brand')
+
+
+@admin.register(TyreChange)
+class TyreChangeAdmin(admin.ModelAdmin):
+    list_display = ('changed_date', 'vehicle', 'position', 'old_label', 'new_label',
+                    'run_km', 'reason', 'old_tyre_outcome', 'recorded_by')
+    list_filter = ('reason', 'old_tyre_outcome')
+    search_fields = ('vehicle__veh_no', 'old_label', 'new_label', 'narration')
+    date_hierarchy = 'changed_date'
 
 
 @admin.register(ActivityLog)

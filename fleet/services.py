@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from . import nepali_date as bs
 from .models import (
     ActivityLog,
     Attachment,
@@ -21,6 +22,7 @@ from .models import (
     DocumentType,
     SMSSettings,
     Tyre,
+    TyreChange,
     Vehicle,
     VehicleDocument,
 )
@@ -77,6 +79,27 @@ def clean_str(value, limit=None):
 
 def iso(value):
     return value.isoformat() if value else ''
+
+
+def bs_iso(value):
+    """AD date -> Bikram Sambat 'YYYY-MM-DD', or '' if there is no date."""
+    return bs.bs_string(value)
+
+
+def bs_long(value):
+    """AD date -> '23 Shrawan 2083', or '' if there is no date."""
+    return bs.describe(value, 'long')
+
+
+def parse_date_either(ad_value, bs_value=None):
+    """Prefer the AD field; fall back to a Bikram Sambat date if that is what
+    the caller supplied. Lets the API accept either calendar."""
+    parsed = parse_date(ad_value)
+    if parsed:
+        return parsed
+    if bs_value:
+        return bs.ad_from_bs_string(bs_value)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -154,6 +177,9 @@ def serialize_document(doc, today=None):
         'issued_by': doc.issued_by,
         'renewal_date': iso(doc.renewal_date),
         'expiry_date': iso(doc.expiry_date),
+        'renewal_date_bs': bs_iso(doc.renewal_date),
+        'expiry_date_bs': bs_iso(doc.expiry_date),
+        'expiry_date_bs_long': bs_long(doc.expiry_date),
         'amount': str(doc.amount) if doc.amount is not None else '',
         'notes': doc.notes,
         'status': state,
@@ -172,8 +198,10 @@ def serialize_tyre(tyre):
         'brand': tyre.brand,
         'size': tyre.size,
         'fitted_date': iso(tyre.fitted_date),
+        'fitted_date_bs': bs_iso(tyre.fitted_date),
         'fitted_km': tyre.fitted_km if tyre.fitted_km is not None else '',
         'removed_date': iso(tyre.removed_date),
+        'removed_date_bs': bs_iso(tyre.removed_date),
         'removed_km': tyre.removed_km if tyre.removed_km is not None else '',
         'status': tyre.status,
         'status_display': tyre.get_status_display(),
@@ -229,6 +257,7 @@ def serialize_vehicle(vehicle, today=None, include_detail=False):
         'driver_phone': vehicle.driver_phone,
         'driver_licence': vehicle.driver_licence,
         'driver_licence_expiry': iso(vehicle.driver_licence_expiry),
+        'driver_licence_expiry_bs': bs_iso(vehicle.driver_licence_expiry),
         'owner_name': vehicle.owner_name,
         'odometer_km': vehicle.odometer_km if vehicle.odometer_km is not None else '',
         'remarks': vehicle.remarks,
@@ -245,14 +274,21 @@ def serialize_vehicle(vehicle, today=None, include_detail=False):
 
     if include_detail:
         data['tyres'] = [serialize_tyre(t) for t in tyres]
+        data['tyre_changes'] = [
+            serialize_tyre_change(c) for c in
+            vehicle.tyre_changes.select_related('recorded_by')[:60]
+        ]
         data['attachments'] = [serialize_attachment(a) for a in vehicle.attachments.all()]
         data['logs'] = [serialize_log(entry) for entry in vehicle.logs.all()[:60]]
         data['renewals'] = [
             {
                 'document': r.document.doc_type.name,
                 'previous_expiry': iso(r.previous_expiry_date),
+                'previous_expiry_bs': bs_iso(r.previous_expiry_date),
                 'renewal_date': iso(r.renewal_date),
+                'renewal_date_bs': bs_iso(r.renewal_date),
                 'expiry_date': iso(r.expiry_date),
+                'expiry_date_bs': bs_iso(r.expiry_date),
                 'amount': str(r.amount) if r.amount is not None else '',
                 'note': r.note,
                 'recorded_at': timezone.localtime(r.recorded_at).strftime('%Y-%m-%d %H:%M'),
@@ -361,6 +397,100 @@ def apply_changes(instance, updates, *, vehicle, entity, entity_label, user, not
     return changed
 
 
+def serialize_tyre_change(change):
+    return {
+        'id': change.id,
+        'position': change.position,
+        'old_label': change.old_label,
+        'new_label': change.new_label,
+        'old_tyre_id': change.old_tyre_id,
+        'new_tyre_id': change.new_tyre_id,
+        'changed_date': iso(change.changed_date),
+        'changed_date_bs': bs_iso(change.changed_date),
+        'odometer_km': change.odometer_km if change.odometer_km is not None else '',
+        'run_km': change.run_km,
+        'reason': change.reason,
+        'reason_display': change.get_reason_display(),
+        'outcome': change.old_tyre_outcome,
+        'outcome_display': change.get_old_tyre_outcome_display(),
+        'narration': change.narration,
+        'cost': str(change.cost) if change.cost is not None else '',
+        'recorded_at': timezone.localtime(change.recorded_at).strftime('%Y-%m-%d %H:%M'),
+        'recorded_by': change.recorded_by.username if change.recorded_by else '',
+    }
+
+
+def change_tyre(vehicle, old_tyre, *, changed_date, odometer_km=None, reason='worn',
+                outcome=TyreChange.OUTCOME_SCRAPPED, narration='', cost=None,
+                new_tyre_data=None, user=None):
+    """Retire ``old_tyre`` and fit its replacement in the same position.
+
+    ``new_tyre_data`` may be None when a tyre is taken off with nothing fitted
+    back yet. Returns the TyreChange record.
+    """
+    position = old_tyre.position if old_tyre else (new_tyre_data or {}).get('position', '')
+    # Snapshot the old tyre's name before anything below renames it, so the
+    # history says what it was called when it came off.
+    old_label = old_tyre.label if old_tyre else ''
+    run_km = None
+
+    if old_tyre:
+        if odometer_km is not None and old_tyre.fitted_km is not None:
+            run_km = max(odometer_km - old_tyre.fitted_km, 0)
+        old_tyre.removed_date = changed_date
+        if odometer_km is not None:
+            old_tyre.removed_km = odometer_km
+        old_tyre.status = (Tyre.STATUS_SPARE if outcome == TyreChange.OUTCOME_SPARE
+                           else Tyre.STATUS_REMOVED)
+        # A tyre kept as a spare is no longer on this position.
+        if outcome == TyreChange.OUTCOME_SPARE and old_tyre.position:
+            old_tyre.position = f'Spare (was {old_tyre.position})'[:40]
+        old_tyre.save()
+
+    new_tyre = None
+    if new_tyre_data:
+        new_tyre = Tyre.objects.create(
+            vehicle=vehicle,
+            position=position,
+            serial_number=clean_str(new_tyre_data.get('serial_number'), 80),
+            brand=clean_str(new_tyre_data.get('brand'), 80),
+            size=clean_str(new_tyre_data.get('size'), 40),
+            fitted_date=changed_date,
+            fitted_km=odometer_km,
+            status=Tyre.STATUS_ACTIVE,
+            price=parse_decimal(new_tyre_data.get('price')),
+            notes=clean_str(new_tyre_data.get('notes')),
+        )
+
+    change = TyreChange.objects.create(
+        vehicle=vehicle,
+        position=position,
+        old_tyre=old_tyre,
+        new_tyre=new_tyre,
+        old_label=old_label,
+        new_label=new_tyre.label if new_tyre else '',
+        changed_date=changed_date,
+        odometer_km=odometer_km,
+        run_km=run_km,
+        reason=reason,
+        old_tyre_outcome=outcome,
+        narration=narration,
+        cost=cost,
+        recorded_by=user if (user and user.is_authenticated) else None,
+    )
+
+    detail = change.get_reason_display()
+    if run_km is not None:
+        detail += f', ran {run_km} km'
+    log(
+        vehicle, ActivityLog.ACTION_UPDATED, entity='tyre',
+        entity_label=position or 'Tyre change', field='Tyre changed',
+        old=change.old_label, new=change.new_label or 'not replaced',
+        note=f'{detail}. {narration}'.strip(), user=user,
+    )
+    return change
+
+
 def record_renewal(document, *, previous_renewal, previous_expiry, note, user, amount=None):
     """Called when a document's expiry date moves - keeps renewal history."""
     DocumentRenewal.objects.create(
@@ -413,6 +543,11 @@ def build_message(template, vehicle, document, state, days):
         'doc': document.doc_type.short_name or document.doc_type.name,
         'expiry': iso(document.expiry_date) or 'not set',
         'renewal': iso(document.renewal_date) or 'not set',
+        # Bikram Sambat forms, for messages written in Nepali dates
+        'expiry_bs': bs_iso(document.expiry_date) or 'not set',
+        'expiry_np': bs_long(document.expiry_date) or 'not set',
+        'renewal_bs': bs_iso(document.renewal_date) or 'not set',
+        'today_bs': bs_iso(today_local()),
         'days': days_phrase(days),
         'days_left': '' if days is None else str(days),
         'state': 'has EXPIRED' if state == STATUS_EXPIRED else 'expires',
