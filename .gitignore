@@ -1,0 +1,22 @@
+# Database and uploads - back these up, don't commit them
+db.sqlite3
+db.sqlite3-journal
+media/
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Collected static files
+staticfiles/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

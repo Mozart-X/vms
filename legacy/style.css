@@ -1,0 +1,73 @@
+body { 
+    background-color: #f4f6f9; 
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: 250px; height: 100vh;
+    background-color: #1e293b; color: #fff;
+    padding-top: 15px; z-index: 1000;
+}
+
+/* Updated Logo Container for BBG Logo */
+.logo-container {
+    background-color: #ffffff;
+    margin: 10px 20px 30px 20px;
+    padding: 10px;
+    border-radius: 8px;
+    text-align: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.sidebar-logo {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+}
+
+.sidebar ul { list-style: none; padding: 0; }
+.sidebar ul li {
+    padding: 15px 25px; cursor: pointer;
+    transition: 0.3s; border-left: 4px solid transparent;
+}
+.sidebar ul li:hover, .sidebar ul li.active {
+    background-color: #334155; border-left-color: #198754;
+}
+.sidebar ul li i { width: 25px; }
+
+.main { margin-left: 250px; padding: 20px; }
+
+.topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #fff; padding: 15px 25px;
+    border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+.top-right { width: 300px; }
+
+.dashboard-card {
+    padding: 25px 20px; border-radius: 10px;
+    color: white; text-align: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: transform 0.2s;
+}
+.dashboard-card:hover { transform: translateY(-5px); }
+.dashboard-card h1 { margin: 15px 0 5px 0; font-weight: bold; }
+.dashboard-card p { margin: 0; opacity: 0.9; }
+
+.dashboard-card.blue { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+.dashboard-card.green { background: linear-gradient(135deg, #10b981, #059669); }
+.dashboard-card.orange { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.dashboard-card.red { background: linear-gradient(135deg, #ef4444, #dc2626); }
+
+/* Table Action Buttons */
+.action-btn {
+    padding: 5px 10px; margin: 0 2px;
+    border-radius: 4px; border: none; color: white; cursor: pointer;
+}
+.btn-view { background-color: #0dcaf0; }
+.btn-edit { background-color: #ffc107; color: black; }
+.btn-delete { background-color: #dc3545; }
+.action-btn:hover { opacity: 0.8; }

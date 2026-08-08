@@ -1,0 +1,39 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Bhotekoshi Group</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f6f9; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        .login-card { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+        .login-logo { display: block; margin: 0 auto 20px auto; max-width: 200px; }
+    </style>
+</head>
+<body>
+
+    <div class="login-card">
+        <img src="{% static 'fleet/img/bbg-logo.jpg' %}" alt="BBG Logo" class="login-logo">
+
+        <h4 class="text-center mb-4 text-secondary">Fleet Management System</h4>
+
+        <div id="errorMsg" class="alert alert-danger text-center {% if not error %}d-none{% endif %}" style="font-size: 0.9rem;">{{ error|default:"Invalid Username or Password" }}</div>
+
+        <form id="loginForm" method="post" action="">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label text-muted">Username</label>
+                <input type="text" class="form-control" id="username" name="username" required placeholder="Enter username" autofocus autocomplete="username">
+            </div>
+            <div class="mb-4">
+                <label class="form-label text-muted">Password</label>
+                <input type="password" class="form-control" id="password" name="password" required placeholder="Enter password" autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold" style="background-color: #0d1b2a; border: none;">Login</button>
+        </form>
+    </div>
+
+</body>
+</html>

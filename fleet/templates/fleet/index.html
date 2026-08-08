@@ -1,0 +1,756 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vehicle Management System - Bhotekoshi Group</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+
+    <link rel="stylesheet" href="{% static 'fleet/style.css' %}">
+    <style>
+        .cursor-pointer { cursor: pointer; }
+        .doc-card { background-color: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .doc-title { font-size: 0.9rem; font-weight: bold; color: #495057; margin-bottom: 10px; }
+        .date-label { font-size: 0.75rem; color: #6c757d; font-weight: 500; margin-bottom: 2px; }
+
+        /* Attachment Previews */
+        .preview-img-container { position: relative; display: inline-block; margin-right: 10px; margin-bottom: 10px; }
+        .preview-img { width: 100px; height: 100px; object-fit: cover; border-radius: 6px; border: 1px solid #ddd; }
+        .remove-img-btn { position: absolute; top: -5px; right: -5px; background: red; color: white; border: none; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .view-img { width: 150px; height: 150px; object-fit: cover; border-radius: 6px; border: 1px solid #ddd; cursor: pointer; transition: 0.2s; }
+        .view-img:hover { opacity: 0.8; transform: scale(1.02); }
+
+        /* --- PREMIUM STYLING UPDATES --- */
+
+        /* 1. Sidebar VMS Text */
+        .sidebar-vms-title {
+            font-family: 'Georgia', serif;
+            color: #c5a059; /* Elegant Gold */
+            font-size: 2.8rem;
+            font-weight: 900;
+            letter-spacing: 6px;
+            text-align: center;
+            padding: 30px 0 20px 0;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(197, 160, 89, 0.2);
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.6);
+        }
+
+        /* 2. Top Bar Restructure */
+        .topbar {
+            padding: 20px 30px;
+            border-bottom: 1px solid #e9ecef;
+            background: white;
+        }
+
+        /* 3. Dark Blue Shining Title Effect */
+        .premium-title {
+            font-family: 'Georgia', serif;
+            font-size: 2.5rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin: 0;
+
+            /* Gradient for the text */
+            background: linear-gradient(120deg, #0a192f 0%, #172a45 40%, #5983b6 50%, #172a45 60%, #0a192f 100%);
+            background-size: 200% auto;
+
+            /* Clip the background to the text */
+            color: #000;
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+
+            /* Animate the gradient to create a shine */
+            animation: shine 4s linear infinite;
+        }
+
+        @keyframes shine {
+            to {
+                background-position: 200% center;
+            }
+        }
+
+        /* 4. Separated Dashboard Header */
+        .dashboard-section-header {
+            font-family: 'Arial', sans-serif;
+            font-size: 1.1rem;
+            color: #495057;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            padding-bottom: 8px;
+            border-bottom: 3px solid #c5a059; /* Gold Accent line */
+            display: inline-block;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body data-alert-days="{{ alert_days }}" data-is-admin="{{ is_admin|yesno:'1,0' }}">
+{% csrf_token %}
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <!-- Upgraded VMS Text -->
+        <div class="sidebar-vms-title">
+            VMS
+        </div>
+
+        <ul>
+            <li class="active" data-nav="all" onclick="filterTable('all', this)"><i class="fa-solid fa-chart-line"></i> Dashboard</li>
+            <li data-nav="all" onclick="filterTable('all', this)"><i class="fa-solid fa-truck"></i> Vehicles</li>
+            <li onclick="openAddModal()"><i class="fa-solid fa-circle-plus"></i> Add Vehicle</li>
+            <li onclick="exportExcel()"><i class="fa-solid fa-file-excel"></i> Export to Excel</li>
+            {% if is_admin %}
+            <li onclick="openNotificationsModal()" id="notificationsNav"><i class="fa-solid fa-bell"></i> Notifications
+                <span class="status-dot {% if sms_ready %}on{% elif sms_enabled %}warn{% else %}off{% endif %}" id="smsStatusDot" title="SMS gateway status"></span>
+            </li>
+            <!-- Restricted Access ID -->
+            <li onclick="openUsersModal()" id="manageUsersNav"><i class="fa-solid fa-users"></i> Manage Users</li>
+            {% endif %}
+            <li onclick="logoutUser()" class="text-danger mt-4"><i class="fa-solid fa-right-from-bracket"></i> Logout</li>
+        </ul>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <!-- Navbar -->
+        <div class="topbar d-flex justify-content-between align-items-center">
+            <div>
+                <h1 class="premium-title">Bhotekoshi Group</h1>
+            </div>
+            <div class="top-right d-flex align-items-center gap-3">
+                <span id="loggedInUserLabel" class="badge bg-secondary text-white p-2" style="font-size: 0.9rem;"><i class="fa-solid fa-user"></i> {{ request.user.username|title }}</span>
+                <input type="text" id="searchBox" class="form-control" placeholder="Search Vehicle Number...">
+            </div>
+        </div>
+
+        <!-- Dashboard Area -->
+        <div class="container-fluid mt-3">
+            <!-- Separated Sub-header -->
+            <div class="dashboard-section-header mb-4">
+                Vehicle Management Dashboard
+            </div>
+
+            <!-- Dashboard Cards -->
+            <div class="row g-4">
+                <div class="col-lg-3">
+                    <div class="dashboard-card blue cursor-pointer" onclick="filterTable('all')">
+                        <i class="fa-solid fa-truck fa-3x"></i>
+                        <h1 id="countTotal">{{ counts.total }}</h1>
+                        <p>Total Vehicles</p>
+                    </div>
+                </div>
+                <div class="col-lg-3">
+                    <div class="dashboard-card green cursor-pointer" onclick="filterTable('active')">
+                        <i class="fa-solid fa-file-invoice fa-3x"></i>
+                        <h1 id="countActive">{{ counts.active }}</h1>
+                        <p>Fully Active</p>
+                    </div>
+                </div>
+                <div class="col-lg-3">
+                    <div class="dashboard-card orange cursor-pointer" onclick="filterTable('expiring')">
+                        <i class="fa-solid fa-shield-halved fa-3x"></i>
+                        <h1 id="countExpiring">{{ counts.expiring }}</h1>
+                        <p>Expiring Soon ({{ alert_days }} Days)</p>
+                    </div>
+                </div>
+                <div class="col-lg-3">
+                    <div class="dashboard-card red cursor-pointer" onclick="filterTable('expired')">
+                        <i class="fa-solid fa-circle-exclamation fa-3x"></i>
+                        <h1 id="countExpired">{{ counts.expired }}</h1>
+                        <p>Documents Expired</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vehicle Table -->
+        <div class="container-fluid mt-5 mb-5">
+            <div class="card p-4 shadow-sm border-0" style="border-radius: 10px;">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h4 style="color: #0d1b2a; font-weight: 700;">
+                        <i class="fa-solid fa-list"></i> Fleet Inventory
+                        <span id="currentFilterLabel" class="badge bg-secondary ms-2" style="font-size: 0.8rem;">Showing: All</span>
+                    </h4>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-secondary" onclick="exportExcel()" title="Download the current view as an Excel workbook">
+                            <i class="fa-solid fa-file-excel"></i> Export Excel
+                        </button>
+                        <button class="btn btn-primary" onclick="openAddModal()" style="background-color: #0d1b2a; border: none;">
+                            <i class="fa-solid fa-plus"></i> Add Vehicle
+                        </button>
+                    </div>
+                </div>
+                <hr>
+                <div class="table-responsive" id="tableWrapper">
+                    <table class="table table-hover align-middle" style="font-size: 0.9rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Vehicle No.</th>
+                                <th>Model</th>
+                                {% for dt in table_doc_types %}<th>{{ dt.short_name|default:dt.name }}</th>{% endfor %}
+                                <th>Status</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="vehicleTableBody">
+                            <!-- Rows injected by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add / Edit Vehicle Modal -->
+    <div class="modal fade" id="addVehicleModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #0d1b2a;">
+                    <h5 class="modal-title" id="modalTitle"><i class="fa-solid fa-truck"></i> Register New Vehicle</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="formAlert" class="alert alert-danger d-none py-2" style="font-size: 0.85rem;"></div>
+                    <form id="vehicleForm" onsubmit="return false;">
+                        <input type="hidden" id="editVehicleId">
+                        <h6 class="text-primary border-bottom pb-2 mb-3" style="color: #0d1b2a !important;">Hardware Details</h6>
+                        <div class="row g-3 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label">Vehicle Number <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="modalVehNo" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Model Name/Number</label>
+                                <input type="text" class="form-control" id="modalModel">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Chassis Number</label>
+                                <input type="text" class="form-control" id="modalChassis">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Engine Number</label>
+                                <input type="text" class="form-control" id="modalEngine">
+                            </div>
+                            <div class="col-md-12 mt-1">
+                                <a href="javascript:void(0)" class="link-gold" onclick="toggleTyres()">
+                                    <i class="fa-solid fa-plus-circle"></i> Add Tyre Numbers
+                                </a>
+                                <div id="tyreSection" class="mt-2 d-none">
+                                    <div id="tyreRows"></div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="addTyreRow()">
+                                        <i class="fa-solid fa-plus"></i> Add another tyre
+                                    </button>
+                                    <div class="date-label mt-2">
+                                        Record each tyre separately - serial number, brand, size, when it was fitted and at what odometer reading.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h6 class="border-bottom pb-2 mb-3 mt-4" style="color: #0d1b2a !important; font-weight: 600;">Driver Details</h6>
+                        <div class="row g-3 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label">Driver Name</label>
+                                <input type="text" class="form-control" id="modalDriverName">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Driver Phone Number</label>
+                                <input type="tel" class="form-control" id="modalDriverPhone" placeholder="98XXXXXXXX">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Licence Number</label>
+                                <input type="text" class="form-control" id="modalDriverLicence">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Licence Expiry</label>
+                                <input type="date" class="form-control" id="modalDriverLicenceExpiry">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Odometer (km)</label>
+                                <input type="number" min="0" class="form-control" id="modalOdometer">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Owner Name</label>
+                                <input type="text" class="form-control" id="modalOwner">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Remarks</label>
+                                <input type="text" class="form-control" id="modalRemarks">
+                            </div>
+                        </div>
+
+                        <h6 class="border-bottom pb-2 mb-3 mt-4" style="color: #0d1b2a !important; font-weight: 600;">Document Validities</h6>
+                        {% for dt in doc_types %}
+                        <div class="doc-card" data-doc-code="{{ dt.code }}">
+                            <div class="doc-title d-flex justify-content-between align-items-center">
+                                <span>{{ dt.name }}</span>
+                                <a href="javascript:void(0)" class="link-gold" style="font-size: 0.78rem;" onclick="toggleDocExtra('{{ dt.code }}')">
+                                    <i class="fa-solid fa-circle-plus"></i> More details
+                                </a>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <div class="date-label">Renewal Date</div>
+                                    <input type="date" class="form-control form-control-sm" id="doc-{{ dt.code }}-renewal">
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="date-label">Expiry Date</div>
+                                    <input type="date" class="form-control form-control-sm" id="doc-{{ dt.code }}-expiry">
+                                </div>
+                            </div>
+                            <div class="row g-2 mt-1 d-none" id="doc-{{ dt.code }}-extra">
+                                <div class="col-md-4">
+                                    <div class="date-label">Document / Bill No.</div>
+                                    <input type="text" class="form-control form-control-sm" id="doc-{{ dt.code }}-number">
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="date-label">Issued By</div>
+                                    <input type="text" class="form-control form-control-sm" id="doc-{{ dt.code }}-issuer">
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="date-label">Amount Paid</div>
+                                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="doc-{{ dt.code }}-amount">
+                                </div>
+                                <div class="col-md-12">
+                                    <div class="date-label">Notes</div>
+                                    <input type="text" class="form-control form-control-sm" id="doc-{{ dt.code }}-notes">
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+
+                        <h6 class="border-bottom pb-2 mb-3 mt-4" style="color: #0d1b2a !important; font-weight: 600;">Attachments / Photos</h6>
+                        <div class="mb-3">
+                            <input type="file" class="form-control" id="modalFileInput" accept="image/*,application/pdf" multiple>
+                            <div class="date-label mt-1">Images are compressed automatically. PDFs are stored as uploaded.</div>
+                            <div id="attachmentPreviews" class="mt-3"></div>
+                        </div>
+
+                        <div id="changeNoteBlock" class="d-none">
+                            <h6 class="border-bottom pb-2 mb-3 mt-4" style="color: #0d1b2a !important; font-weight: 600;">Reason For This Update</h6>
+                            <input type="text" class="form-control" id="modalChangeNote" placeholder="e.g. Insurance renewed at Shikhar Insurance, paid Rs 24,500">
+                            <div class="date-label mt-1">Saved with the change history so you can see later why something was updated.</div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary px-4" style="background-color: #0d1b2a; border: none;" id="saveVehicleBtn" onclick="saveVehicle()">Save Vehicle</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- View Vehicle Details Modal -->
+    <div class="modal fade" id="viewVehicleModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #0d1b2a;">
+                    <h5 class="modal-title"><i class="fa-solid fa-circle-info"></i> Vehicle Full Details</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row">
+                        <div class="col-md-5 border-end">
+                            <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Hardware Info</h5>
+                            <p><strong>Vehicle No:</strong> <span id="viewVehNo"></span></p>
+                            <p><strong>Model:</strong> <span id="viewModel"></span></p>
+                            <p><strong>Chassis No:</strong> <span id="viewChassis"></span></p>
+                            <p><strong>Engine No:</strong> <span id="viewEngine"></span></p>
+                            <p><strong>Odometer:</strong> <span id="viewOdometer"></span></p>
+                            <p><strong>Owner:</strong> <span id="viewOwner"></span></p>
+
+                            <h5 class="border-bottom pb-2 mt-4" style="color: #0d1b2a; font-weight: 600;">Driver</h5>
+                            <p><strong>Name:</strong> <span id="viewDriverName"></span></p>
+                            <p><strong>Phone:</strong> <span id="viewDriverPhone"></span></p>
+                            <p><strong>Licence:</strong> <span id="viewDriverLicence"></span></p>
+
+                            <h5 class="border-bottom pb-2 mt-4" style="color: #0d1b2a; font-weight: 600;">Remarks</h5>
+                            <p id="viewRemarks" style="white-space: pre-wrap;"></p>
+                        </div>
+                        <div class="col-md-7 ps-4">
+                            <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Document Dates</h5>
+                            <div id="viewDocuments"></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 border-top pt-3">
+                        <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Tyre Numbers</h5>
+                        <div id="viewTyre"></div>
+                    </div>
+
+                    <div class="mt-4 border-top pt-3">
+                        <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Attached Documents / Photos</h5>
+                        <div id="viewGallery" class="d-flex flex-wrap gap-3 mt-3"></div>
+                    </div>
+
+                    <div class="mt-4 border-top pt-3">
+                        <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Renewal History</h5>
+                        <div id="viewRenewals"></div>
+                    </div>
+
+                    <div class="mt-4 border-top pt-3">
+                        <h5 class="border-bottom pb-2" style="color: #0d1b2a; font-weight: 600;">Change History</h5>
+                        <div class="input-group input-group-sm mb-3" style="max-width: 520px;">
+                            <input type="text" class="form-control" id="viewNoteInput" placeholder="Add a note to this vehicle's history...">
+                            <button class="btn btn-outline-secondary" onclick="addVehicleNote()"><i class="fa-solid fa-plus"></i> Add Note</button>
+                        </div>
+                        <div id="viewHistory" class="history-list"></div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" id="viewEditBtn"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Renew Modal -->
+    <div class="modal fade" id="renewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #0d1b2a;">
+                    <h5 class="modal-title"><i class="fa-solid fa-rotate"></i> Record a Renewal</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="renewAlert" class="alert alert-danger d-none py-2" style="font-size: 0.85rem;"></div>
+                    <input type="hidden" id="renewVehicleId">
+                    <p class="mb-3"><strong id="renewVehicleLabel"></strong></p>
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label">Document</label>
+                            <select class="form-select" id="renewDocCode" onchange="onRenewDocChange()">
+                                {% for dt in doc_types %}<option value="{{ dt.code }}">{{ dt.name }}</option>{% endfor %}
+                            </select>
+                            <div class="date-label mt-1" id="renewCurrent"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="date-label">Renewal Date</div>
+                            <input type="date" class="form-control form-control-sm" id="renewRenewalDate">
+                        </div>
+                        <div class="col-md-6">
+                            <div class="date-label">New Expiry Date <span class="text-danger">*</span></div>
+                            <input type="date" class="form-control form-control-sm" id="renewExpiryDate">
+                        </div>
+                        <div class="col-md-6">
+                            <div class="date-label">Document / Bill No.</div>
+                            <input type="text" class="form-control form-control-sm" id="renewDocNumber">
+                        </div>
+                        <div class="col-md-6">
+                            <div class="date-label">Amount Paid</div>
+                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="renewAmount">
+                        </div>
+                        <div class="col-md-12">
+                            <div class="date-label">Note</div>
+                            <input type="text" class="form-control form-control-sm" id="renewNote" placeholder="Where it was renewed, who did it, anything worth remembering">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success px-4" onclick="saveRenewal()">Save Renewal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Multi-User Management Modal -->
+    <div class="modal fade" id="usersModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-secondary text-white">
+                    <h5 class="modal-title"><i class="fa-solid fa-users"></i> Manage System Users</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="userAlert" class="alert alert-danger d-none py-2" style="font-size: 0.85rem;"></div>
+
+                    <form id="userAccountForm" onsubmit="saveUserAccount(event)" class="card p-3 mb-4 bg-light">
+                        <h6 id="userFormTitle" class="text-primary mb-3">Add New User</h6>
+                        <input type="hidden" id="editUserIndex">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <label class="form-label" style="font-size: 0.85rem;">Username</label>
+                                <input type="text" class="form-control" id="accountUsername" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label" style="font-size: 0.85rem;">Password</label>
+                                <input type="text" class="form-control" id="accountPassword" placeholder="Set a password">
+                            </div>
+                            <div class="col-md-2">
+                                <button type="submit" class="btn btn-success w-100" id="saveUserBtn">Add User</button>
+                            </div>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="accountIsAdmin">
+                            <label class="form-check-label" for="accountIsAdmin" style="font-size: 0.85rem;">
+                                Administrator (can manage users and notification settings)
+                            </label>
+                        </div>
+                        <button type="button" class="btn btn-link btn-sm text-danger mt-2 d-none" id="cancelEditUserBtn" onclick="resetUserForm()" style="text-align: left;">Cancel Edit</button>
+                    </form>
+
+                    <h6 class="text-primary border-bottom pb-2">Existing Users</h6>
+                    <table class="table table-bordered table-sm align-middle mt-2">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Username</th>
+                                <th>Password</th>
+                                <th>Role</th>
+                                <th>Last Login</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableList">
+                            <!-- Handled by Javascript -->
+                        </tbody>
+                    </table>
+                    <div class="date-label">
+                        Passwords are stored encrypted and cannot be read back - type a new one in the form above to reset it.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notifications / SMS Modal -->
+    <div class="modal fade" id="notificationsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header text-white" style="background-color: #0d1b2a;">
+                    <h5 class="modal-title"><i class="fa-solid fa-bell"></i> Expiry Notifications (SMS)</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="smsAlert" class="alert d-none py-2" style="font-size: 0.85rem;"></div>
+
+                    <!-- 1. Gateway -->
+                    <div class="settings-block">
+                        <h6>SMS Gateway</h6>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="smsEnabled">
+                            <label class="form-check-label" for="smsEnabled">
+                                <strong>Send expiry reminders automatically</strong>
+                            </label>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-12">
+                                <label class="form-label" style="font-size: 0.85rem;">API Token <span class="text-muted">(paste the token from your SMS provider)</span></label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control" id="smsApiToken" placeholder="PASTE_YOUR_API_TOKEN_HERE">
+                                    <button class="btn btn-outline-danger" type="button" onclick="clearApiToken()" title="Remove the stored token">
+                                        <i class="fa-solid fa-eraser"></i>
+                                    </button>
+                                </div>
+                                <div class="token-hint mt-1" id="smsTokenHint"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" style="font-size: 0.85rem;">Provider</label>
+                                <select class="form-select form-select-sm" id="smsProvider"></select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" style="font-size: 0.85rem;">Sender ID / From</label>
+                                <input type="text" class="form-control form-control-sm" id="smsSenderId">
+                            </div>
+                            <div class="col-md-9">
+                                <label class="form-label" style="font-size: 0.85rem;">Gateway URL</label>
+                                <input type="text" class="form-control form-control-sm" id="smsApiUrl">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" style="font-size: 0.85rem;">Method</label>
+                                <select class="form-select form-select-sm" id="smsHttpMethod">
+                                    <option value="POST">POST</option>
+                                    <option value="GET">GET</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <a href="javascript:void(0)" class="link-gold" onclick="document.getElementById('smsParamBlock').classList.toggle('d-none')">
+                                    <i class="fa-solid fa-sliders"></i> Advanced parameter names
+                                </a>
+                            </div>
+                            <div class="col-12 d-none" id="smsParamBlock">
+                                <div class="row g-2">
+                                    <div class="col-md-3">
+                                        <div class="date-label">Token field</div>
+                                        <input type="text" class="form-control form-control-sm" id="smsTokenParam">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="date-label">Sender field</div>
+                                        <input type="text" class="form-control form-control-sm" id="smsSenderParam">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="date-label">Recipient field</div>
+                                        <input type="text" class="form-control form-control-sm" id="smsToParam">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <div class="date-label">Message field</div>
+                                        <input type="text" class="form-control form-control-sm" id="smsMessageParam">
+                                    </div>
+                                    <div class="col-md-12">
+                                        <div class="date-label">Extra parameters (one per line, key=value)</div>
+                                        <textarea class="form-control form-control-sm" id="smsExtraParams" rows="2"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Recipients -->
+                    <div class="settings-block">
+                        <h6>Notification Phone Numbers</h6>
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-md-4">
+                                <div class="date-label">Name (optional)</div>
+                                <input type="text" class="form-control form-control-sm" id="recipientName" placeholder="e.g. Saroj / Office">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="date-label">Phone Number</div>
+                                <input type="tel" class="form-control form-control-sm" id="recipientPhone" placeholder="9779800000000">
+                            </div>
+                            <div class="col-md-4">
+                                <button class="btn btn-sm btn-success w-100" onclick="addRecipient()">
+                                    <i class="fa-solid fa-plus"></i> Add Number
+                                </button>
+                            </div>
+                        </div>
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Phone</th>
+                                    <th class="text-center">Expiring</th>
+                                    <th class="text-center">Expired</th>
+                                    <th class="text-center">Active</th>
+                                    <th class="text-center">Remove</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recipientsList"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- 3. Rules -->
+                    <div class="settings-block">
+                        <h6>When To Send</h6>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <div class="date-label">Warn this many days before expiry</div>
+                                <input type="number" min="1" max="365" class="form-control form-control-sm" id="smsAlertDays">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="date-label">Repeat reminder every (days)</div>
+                                <input type="number" min="1" max="90" class="form-control form-control-sm" id="smsRepeatEvery">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="date-label">Max messages per run</div>
+                                <input type="number" min="1" max="5000" class="form-control form-control-sm" id="smsDailyLimit">
+                            </div>
+                            <div class="col-md-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="smsNotifyOnExpiry">
+                                    <label class="form-check-label" for="smsNotifyOnExpiry" style="font-size: 0.85rem;">Also send once a document has already expired</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="smsRepeatReminders">
+                                    <label class="form-check-label" for="smsRepeatReminders" style="font-size: 0.85rem;">Keep reminding until it is renewed</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="smsNotifyDriver">
+                                    <label class="form-check-label" for="smsNotifyDriver" style="font-size: 0.85rem;">Also send to the vehicle's own driver number</label>
+                                </div>
+                            </div>
+                            <div class="col-md-12">
+                                <div class="date-label">Message template</div>
+                                <textarea class="form-control form-control-sm" id="smsTemplate" rows="3"></textarea>
+                                <div class="token-hint mt-1">
+                                    Placeholders: <code>{veh_no}</code> <code>{model}</code> <code>{document}</code>
+                                    <code>{expiry}</code> <code>{days}</code> <code>{state}</code>
+                                    <code>{driver}</code> <code>{today}</code>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Test & run -->
+                    <div class="settings-block">
+                        <h6>Test &amp; Run</h6>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <div class="date-label">Send a test message to</div>
+                                <input type="tel" class="form-control form-control-sm" id="smsTestPhone" placeholder="9779800000000">
+                            </div>
+                            <div class="col-md-7 d-flex gap-2">
+                                <button class="btn btn-sm btn-outline-primary" onclick="sendTestSms()">
+                                    <i class="fa-solid fa-paper-plane"></i> Send Test
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="runAlerts(true)">
+                                    <i class="fa-solid fa-eye"></i> Preview Due
+                                </button>
+                                <button class="btn btn-sm btn-warning" onclick="runAlerts(false)">
+                                    <i class="fa-solid fa-bolt"></i> Run Now
+                                </button>
+                            </div>
+                        </div>
+                        <div class="date-label mt-2" id="smsLastRun"></div>
+                        <div id="smsRunOutput" class="mt-2"></div>
+                    </div>
+
+                    <!-- 5. Log -->
+                    <div class="settings-block">
+                        <h6>Recent Messages</h6>
+                        <div style="max-height: 240px; overflow-y: auto;">
+                            <table class="detail-table">
+                                <thead>
+                                    <tr><th>When</th><th>To</th><th>Vehicle</th><th>Status</th><th>Message</th></tr>
+                                </thead>
+                                <tbody id="smsLogList"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <span class="me-auto date-label" id="smsLiveState"></span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary px-4" style="background-color: #0d1b2a; border: none;" onclick="saveSmsSettings()">Save Settings</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toasts -->
+    <div id="toastArea"></div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        window.VMS_URLS = {
+            bootstrap: "{% url 'fleet:bootstrap' %}",
+            vehicles: "{% url 'fleet:vehicle_list' %}",
+            vehicleCreate: "{% url 'fleet:vehicle_create' %}",
+            activity: "{% url 'fleet:activity_feed' %}",
+            exportExcel: "{% url 'fleet:export_excel' %}",
+            users: "{% url 'fleet:user_list' %}",
+            userCreate: "{% url 'fleet:user_create' %}",
+            sms: "{% url 'fleet:sms_config' %}",
+            smsSave: "{% url 'fleet:sms_config_save' %}",
+            recipientCreate: "{% url 'fleet:recipient_create' %}",
+            smsTest: "{% url 'fleet:sms_test' %}",
+            smsRun: "{% url 'fleet:sms_run' %}",
+            logout: "{% url 'fleet:logout' %}"
+        };
+        window.VMS_DOC_TYPES = [
+            {% for dt in doc_types %}{"code": "{{ dt.code|escapejs }}", "name": "{{ dt.name|escapejs }}", "short_name": "{{ dt.short_name|escapejs }}", "show_in_table": {{ dt.show_in_table|yesno:"true,false" }}, "alert_days": {{ dt.alert_days }}}{% if not forloop.last %},{% endif %}{% endfor %}
+        ];
+        window.VMS_ALERT_DAYS = {{ alert_days }};
+        window.VMS_IS_ADMIN = {{ is_admin|yesno:"true,false" }};
+        window.VMS_USERNAME = "{{ request.user.username|escapejs }}";
+    </script>
+    <script src="{% static 'fleet/app.js' %}"></script>
+</body>
+</html>

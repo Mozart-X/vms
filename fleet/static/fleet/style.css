@@ -1,0 +1,180 @@
+body {
+    background-color: #f4f6f9;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: 250px; height: 100vh;
+    background-color: #1e293b; color: #fff;
+    padding-top: 15px; z-index: 1000;
+    overflow-y: auto;
+}
+
+/* Updated Logo Container for BBG Logo */
+.logo-container {
+    background-color: #ffffff;
+    margin: 10px 20px 30px 20px;
+    padding: 10px;
+    border-radius: 8px;
+    text-align: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.sidebar-logo {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+}
+
+.sidebar ul { list-style: none; padding: 0; }
+.sidebar ul li {
+    padding: 15px 25px; cursor: pointer;
+    transition: 0.3s; border-left: 4px solid transparent;
+}
+.sidebar ul li:hover, .sidebar ul li.active {
+    background-color: #334155; border-left-color: #198754;
+}
+.sidebar ul li i { width: 25px; }
+
+.main { margin-left: 250px; padding: 20px; }
+
+.topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #fff; padding: 15px 25px;
+    border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+.top-right { width: 300px; }
+
+.dashboard-card {
+    padding: 25px 20px; border-radius: 10px;
+    color: white; text-align: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: transform 0.2s;
+}
+.dashboard-card:hover { transform: translateY(-5px); }
+.dashboard-card h1 { margin: 15px 0 5px 0; font-weight: bold; }
+.dashboard-card p { margin: 0; opacity: 0.9; }
+
+.dashboard-card.blue { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+.dashboard-card.green { background: linear-gradient(135deg, #10b981, #059669); }
+.dashboard-card.orange { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.dashboard-card.red { background: linear-gradient(135deg, #ef4444, #dc2626); }
+
+/* Table Action Buttons */
+.action-btn {
+    padding: 5px 10px; margin: 0 2px;
+    border-radius: 4px; border: none; color: white; cursor: pointer;
+}
+.btn-view { background-color: #0dcaf0; }
+.btn-edit { background-color: #ffc107; color: black; }
+.btn-delete { background-color: #dc3545; }
+.btn-renew { background-color: #198754; }
+.action-btn:hover { opacity: 0.8; }
+.action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ------------------------------------------------------------------
+   Additions - all reuse the existing navy / gold / grey palette
+   ------------------------------------------------------------------ */
+
+/* Driver line under the vehicle number, keeps the table at 9 columns */
+.row-subtext {
+    font-size: 0.75rem; color: #6c757d; margin-top: 2px;
+    display: block; line-height: 1.25;
+}
+.row-subtext i { color: #c5a059; margin-right: 3px; }
+
+/* Small gold pill used for tyre counts and other inline counters */
+.mini-pill {
+    display: inline-block; font-size: 0.68rem; font-weight: 600;
+    padding: 1px 7px; border-radius: 10px;
+    background: rgba(197, 160, 89, 0.16); color: #8a6d2f;
+    border: 1px solid rgba(197, 160, 89, 0.35);
+}
+
+/* Sidebar sub-labels */
+.sidebar-note {
+    padding: 6px 25px 12px 25px; font-size: 0.7rem;
+    color: #94a3b8; letter-spacing: 1px; text-transform: uppercase;
+}
+
+/* Repeating rows (tyres, recipients) inside modals */
+.repeat-row {
+    background: #fff; border: 1px solid #e9ecef; border-radius: 6px;
+    padding: 10px; margin-bottom: 8px;
+}
+.repeat-row .form-control, .repeat-row .form-select { font-size: 0.82rem; }
+.repeat-row-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px;
+}
+.repeat-row-title { font-size: 0.78rem; font-weight: 700; color: #495057; }
+.btn-row-remove {
+    background: none; border: none; color: #dc3545; font-size: 0.85rem;
+    cursor: pointer; padding: 0 4px;
+}
+.btn-row-remove:hover { color: #a71d2a; }
+
+.link-gold {
+    color: #c5a059; font-weight: 600; font-size: 0.9rem; text-decoration: none;
+}
+.link-gold:hover { color: #a9873f; text-decoration: none; }
+
+/* History timeline in the details modal */
+.history-list { max-height: 320px; overflow-y: auto; padding-right: 6px; }
+.history-item {
+    border-left: 3px solid #c5a059; padding: 6px 0 6px 12px;
+    margin-bottom: 8px; background: #fbfbfc;
+}
+.history-meta { font-size: 0.72rem; color: #6c757d; }
+.history-body { font-size: 0.85rem; color: #343a40; }
+.history-body .old { color: #b02a37; text-decoration: line-through; }
+.history-body .new { color: #0f7b4f; font-weight: 600; }
+.history-item.action-created { border-left-color: #198754; }
+.history-item.action-renewed { border-left-color: #0dcaf0; }
+.history-item.action-deleted { border-left-color: #dc3545; }
+.history-item.action-note { border-left-color: #6f42c1; }
+.history-item.action-sms { border-left-color: #f59e0b; }
+
+/* Detail tables inside the view modal */
+.detail-table { font-size: 0.82rem; width: 100%; }
+.detail-table th {
+    background: #f8f9fa; color: #495057; font-weight: 600;
+    font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.4px;
+    padding: 6px 8px; border-bottom: 1px solid #e9ecef;
+}
+.detail-table td { padding: 6px 8px; border-bottom: 1px solid #f1f3f5; }
+
+/* Toast area */
+#toastArea { position: fixed; top: 20px; right: 20px; z-index: 2000; }
+
+/* Loading veil over the table */
+.table-loading { position: relative; min-height: 120px; opacity: 0.45; }
+
+/* Notification settings blocks */
+.settings-block {
+    background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px;
+    padding: 14px; margin-bottom: 14px;
+}
+.settings-block h6 {
+    font-size: 0.82rem; font-weight: 700; color: #0d1b2a;
+    text-transform: uppercase; letter-spacing: 1px;
+    border-bottom: 2px solid #c5a059; padding-bottom: 6px;
+    display: inline-block; margin-bottom: 12px;
+}
+.token-hint { font-size: 0.74rem; color: #6c757d; }
+.status-dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-right: 5px; vertical-align: middle;
+}
+.status-dot.on { background: #10b981; }
+.status-dot.off { background: #adb5bd; }
+.status-dot.warn { background: #f59e0b; }
+
+@media (max-width: 991px) {
+    .sidebar { width: 100%; height: auto; position: relative; }
+    .main { margin-left: 0; }
+    .top-right { width: 100%; }
+}
