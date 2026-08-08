@@ -144,7 +144,7 @@ def vehicle_list(request):
     all_vehicles = list(svc.vehicle_queryset())          # counters ignore filters
     vehicles = list(qs)
     if scope in (Vehicle.STATUS_ACTIVE, Vehicle.STATUS_EXPIRING, Vehicle.STATUS_EXPIRED):
-        vehicles = [v for v in vehicles if svc.vehicle_status(v, today) == scope]
+        vehicles = [v for v in vehicles if svc.vehicle_matches_scope(v, scope, today)]
 
     return ok(
         counts=svc.dashboard_counts(all_vehicles, today),
@@ -603,7 +603,7 @@ def export_excel(request):
         ).distinct()
     vehicles = list(qs)
     if scope in (Vehicle.STATUS_ACTIVE, Vehicle.STATUS_EXPIRING, Vehicle.STATUS_EXPIRED):
-        vehicles = [v for v in vehicles if svc.vehicle_status(v, today) == scope]
+        vehicles = [v for v in vehicles if svc.vehicle_matches_scope(v, scope, today)]
 
     label = SCOPE_LABELS.get(scope, 'All Vehicles')
     if term:

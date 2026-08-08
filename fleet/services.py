@@ -131,6 +131,8 @@ def days_phrase(days):
 
 
 def vehicle_status(vehicle, today=None, documents=None):
+    """The single worst state across this vehicle's documents - used for the
+    status badge on each row, where only one label fits."""
     today = today or timezone.localdate()
     docs = documents if documents is not None else list(vehicle.documents.all())
     worst = STATUS_ACTIVE
@@ -141,6 +143,30 @@ def vehicle_status(vehicle, today=None, documents=None):
         if state == STATUS_EXPIRING:
             worst = STATUS_EXPIRING
     return worst
+
+
+def vehicle_doc_states(vehicle, today=None, documents=None):
+    """Every state present across this vehicle's documents.
+
+    A lorry can have an expired tax *and* a pollution sticker due next week.
+    Both need doing, so both must be visible - which is why the dashboard
+    counts and filters work off this rather than off the single worst state.
+    """
+    today = today or timezone.localdate()
+    docs = documents if documents is not None else list(vehicle.documents.all())
+    return {doc_status(d.expiry_date, d.alert_days, today)[0] for d in docs}
+
+
+def vehicle_matches_scope(vehicle, scope, today=None):
+    """Does this vehicle belong in the given dashboard bucket?"""
+    states = vehicle_doc_states(vehicle, today)
+    if scope == STATUS_EXPIRED:
+        return STATUS_EXPIRED in states
+    if scope == STATUS_EXPIRING:
+        return STATUS_EXPIRING in states
+    if scope == STATUS_ACTIVE:
+        return not (states & {STATUS_EXPIRED, STATUS_EXPIRING})
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -309,7 +335,16 @@ def dashboard_counts(vehicles=None, today=None):
     counts = {'total': 0, 'active': 0, 'expiring': 0, 'expired': 0}
     for v in vehicles:
         counts['total'] += 1
-        counts[vehicle_status(v, today)] += 1
+        states = vehicle_doc_states(v, today)
+        # Buckets deliberately overlap: a vehicle with an expired tax and a
+        # pollution sticker due next week is counted in both, so neither job
+        # gets hidden behind the other. They therefore need not sum to total.
+        if STATUS_EXPIRED in states:
+            counts['expired'] += 1
+        if STATUS_EXPIRING in states:
+            counts['expiring'] += 1
+        if not (states & {STATUS_EXPIRED, STATUS_EXPIRING}):
+            counts['active'] += 1
     return counts
 
 
