@@ -140,3 +140,34 @@ class AttachmentFileCleanupTests(TestCase):
         name = self._attach(v, 'bulk.jpg')
         Attachment.objects.filter(vehicle=v).delete()
         self.assertFalse(self._on_disk(name))
+
+
+class NepaliMessagePlaceholderTests(TestCase):
+    """The Nepali SMS placeholders must distinguish expired from expiring and
+    render Devanagari, so a single Nepali template reads correctly for both."""
+
+    def setUp(self):
+        self.v = Vehicle.objects.create(veh_no='ba 9', model='Tata')
+        self.tax = DocumentType.objects.get(code='tax')
+        self.today = datetime.date(2026, 8, 22)
+
+    def _msg(self, expiry, template):
+        from fleet import services as svc
+        doc = VehicleDocument(vehicle=self.v, doc_type=self.tax, expiry_date=expiry)
+        state, days = svc.doc_status(expiry, 15, self.today)
+        return svc.build_message(template, self.v, doc, state, days)
+
+    def test_expired_vs_expiring_differ(self):
+        tmpl = '{state_np}|{days_np}|{expiry_npd}'
+        expired = self._msg(self.today - datetime.timedelta(days=29), tmpl)
+        expiring = self._msg(self.today + datetime.timedelta(days=4), tmpl)
+        self.assertIn('सकिसकेको', expired)      # "has expired"
+        self.assertIn('अगावै', expired)          # "... days ago"
+        self.assertIn('सकिँदै', expiring)        # "expiring"
+        self.assertIn('बाँकी', expiring)         # "... left"
+        self.assertNotEqual(expired, expiring)
+
+    def test_devanagari_digits_used(self):
+        msg = self._msg(self.today + datetime.timedelta(days=4), '{days_left_np}|{days_np}')
+        self.assertIn('४', msg)                  # 4 in Devanagari
+        self.assertNotIn('4', msg)               # no ASCII digit leaks

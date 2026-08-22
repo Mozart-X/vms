@@ -130,6 +130,25 @@ def days_phrase(days):
     return f'{days} day{"s" if days != 1 else ""} left'
 
 
+def days_phrase_np(days):
+    """days_phrase() in Nepali, Devanagari digits - for messages in Nepali.
+
+    Carries the expired / expiring distinction on its own, so a single template
+    reads correctly both when a document has already lapsed and when it is only
+    approaching expiry:
+        -29 -> '२९ दिन अगावै सकिएको'   (expired 29 days ago)
+          0 -> 'आज म्याद सकिँदै'         (expires today)
+          4 -> '४ दिन बाँकी'            (4 days left)
+    """
+    if days is None:
+        return 'मिति तोकिएको छैन'
+    if days < 0:
+        return f'{bs.to_devanagari(abs(days))} दिन अगावै सकिएको'
+    if days == 0:
+        return 'आज म्याद सकिँदै'
+    return f'{bs.to_devanagari(days)} दिन बाँकी'
+
+
 def vehicle_status(vehicle, today=None, documents=None):
     """The single worst state across this vehicle's documents - used for the
     status badge on each row, where only one label fits."""
@@ -587,6 +606,15 @@ def build_message(template, vehicle, document, state, days):
         'days_left': '' if days is None else str(days),
         'state': 'has EXPIRED' if state == STATUS_EXPIRED else 'expires',
         'status': state,
+        # --- Nepali (Devanagari) forms, for messages written in Nepali ---
+        # These carry the expired-vs-expiring distinction themselves, so one
+        # template reads correctly for both cases without any {if} logic.
+        'expiry_npd': bs.describe(document.expiry_date, 'np') or 'मिति तोकिएको छैन',
+        'renewal_npd': bs.describe(document.renewal_date, 'np') or '-',
+        'today_npd': bs.describe(today_local(), 'np'),
+        'days_np': days_phrase_np(days),
+        'days_left_np': '' if days is None else bs.to_devanagari(abs(days)),
+        'state_np': 'सकिसकेको' if state == STATUS_EXPIRED else 'सकिँदै',
         'driver': vehicle.driver_name or '-',
         'driver_phone': vehicle.driver_phone or '-',
         'today': iso(today_local()),
