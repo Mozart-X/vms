@@ -103,11 +103,30 @@ def send_sms(phone, message, *, settings_obj=None, vehicle=None, document=None,
 # --------------------------------------------------------------------------
 # Expiry reminder run
 # --------------------------------------------------------------------------
-def _bucket(cfg, today):
-    """Repeat-reminder bucket, so a document nags every N days, not daily."""
-    if not cfg.repeat_reminders:
+def _bucket(cfg, doc, today, expired):
+    """Repeat-reminder bucket, so a document nags every N days, not daily.
+
+    The bucket is anchored to the day *this* document entered its current
+    stage, rather than to the global calendar:
+
+      * warning stage  -> expiry - alert_days (first day it counts as expiring)
+      * expired stage  -> expiry + 1          (first day it counts as expired)
+
+    That way the first reminder of a stage and every repeat land a full
+    cadence apart. Anchoring to the calendar instead let a document that
+    entered a stage mid-cycle get nagged on two consecutive days at the cycle
+    boundary. (The single warn->expired handover message is separate: it is a
+    different stage, so notify-on-expiry still fires it the day expiry passes.)
+
+    Repeat off -> one bucket forever, i.e. notify once per expiry+stage+phone.
+    """
+    if not cfg.repeat_reminders or not doc.expiry_date:
         return 0
-    return today.toordinal() // max(cfg.repeat_every_days, 1)
+    if expired:
+        stage_start = doc.expiry_date.toordinal() + 1
+    else:
+        stage_start = doc.expiry_date.toordinal() - cfg.alert_days
+    return (today.toordinal() - stage_start) // max(cfg.repeat_every_days, 1)
 
 
 def collect_due_alerts(cfg=None, today=None):
@@ -118,7 +137,6 @@ def collect_due_alerts(cfg=None, today=None):
     """
     cfg = cfg or SMSSettings.load()
     today = today or timezone.localdate()
-    bucket = _bucket(cfg, today)
 
     recipients = list(AlertRecipient.objects.filter(is_active=True))
     pending = []
@@ -130,7 +148,9 @@ def collect_due_alerts(cfg=None, today=None):
         if state == Vehicle.STATUS_EXPIRED and not cfg.notify_on_expiry:
             continue
 
-        stage = SMSLog.STAGE_EXPIRED if state == Vehicle.STATUS_EXPIRED else SMSLog.STAGE_WARN
+        expired = state == Vehicle.STATUS_EXPIRED
+        stage = SMSLog.STAGE_EXPIRED if expired else SMSLog.STAGE_WARN
+        bucket = _bucket(cfg, doc, today, expired)
         message = build_message(cfg.message_template, vehicle, doc, state, days)
 
         targets = []

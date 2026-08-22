@@ -560,8 +560,7 @@ def attachment_delete(request, pk):
     except Attachment.DoesNotExist:
         return fail('Attachment not found.', status=404)
     vehicle, name = att.vehicle, att.file.name.rsplit('/', 1)[-1]
-    att.file.delete(save=False)
-    att.delete()
+    att.delete()          # the post_delete signal removes the file from disk
     svc.log(
         vehicle, ActivityLog.ACTION_DELETED, entity='photo', entity_label=name,
         note='Attachment removed', user=request.user,

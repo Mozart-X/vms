@@ -19,6 +19,8 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 PHONE_VALIDATOR = RegexValidator(
@@ -358,6 +360,21 @@ class Attachment(models.Model):
     @property
     def is_image(self):
         return self.file.name.lower().endswith(('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'))
+
+
+@receiver(post_delete, sender=Attachment)
+def _delete_attachment_file(sender, instance, **kwargs):
+    """Remove the file from disk whenever its Attachment row goes away.
+
+    Django deletes the database row but never the underlying FileField file, so
+    without this a deleted photo/scan is orphaned in media/. Covering it with a
+    post_delete signal catches every path - the single "remove photo" button,
+    the cascade when a whole vehicle is deleted, admin deletes, and bulk
+    queryset deletes alike. Storage.delete() swallows a missing file, so this is
+    safe even when the file was already removed.
+    """
+    if instance.file:
+        instance.file.delete(save=False)
 
 
 # --------------------------------------------------------------------------

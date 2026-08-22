@@ -841,7 +841,19 @@ async function saveVehicle() {
         if (data.warning) toast(data.warning, 'warn');
         toast(editId ? `${data.vehicle.veh_no} updated.` : `${data.vehicle.veh_no} registered.`, 'success');
         formModal.hide();
-        await loadVehicles();
+        if (editId) {
+            await loadVehicles();
+        } else {
+            // A brand-new vehicle has no expiring/expired documents yet, so it
+            // does not match an active "Expiring"/"Expired" filter or a running
+            // search - which makes a successful save look like nothing happened
+            // (the vehicle is there in /admin but hidden on the dashboard).
+            // Snap back to the full, unfiltered list so what was just added is
+            // always visible.
+            state.query = '';
+            if (el('searchBox')) el('searchBox').value = '';
+            filterTable('all');
+        }
     } catch (e) {
         showAlert('formAlert', e.message);
     } finally {
