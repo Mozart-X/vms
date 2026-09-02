@@ -468,6 +468,12 @@ function updateDashboardMetrics() {
     el('countActive').innerText = state.counts.active;
     el('countExpiring').innerText = state.counts.expiring;
     el('countExpired').innerText = state.counts.expired;
+    const dormant = state.counts.dormant || 0;
+    const badge = el('dormantCount');
+    if (badge) {
+        badge.innerText = dormant;
+        badge.style.display = dormant ? '' : 'none';
+    }
 }
 
 function filterTable(type, navNode) {
@@ -478,6 +484,7 @@ function filterTable(type, navNode) {
     else if (type === 'active') { label.innerHTML = 'Showing: Fully Active'; label.className = 'badge bg-success ms-2'; }
     else if (type === 'expiring') { label.innerHTML = 'Showing: Expiring Soon'; label.className = 'badge ms-2'; label.style.backgroundColor = '#d97706'; }
     else if (type === 'expired') { label.innerHTML = 'Showing: Expired'; label.className = 'badge bg-danger ms-2'; }
+    else if (type === 'dormant') { label.innerHTML = 'Showing: Dormant (retired)'; label.className = 'badge ms-2'; label.style.backgroundColor = '#6c757d'; }
 
     document.querySelectorAll('.sidebar ul li').forEach(li => li.classList.remove('active'));
     if (navNode) navNode.classList.add('active');
@@ -546,11 +553,12 @@ function renderTable() {
             .join('');
 
         const row = document.createElement('tr');
+        if (!v.is_active) row.classList.add('dormant-row');
         row.innerHTML = `
             <td><strong>${esc(v.veh_no)}</strong>${driverLine}${tyreLine}</td>
             <td>${esc(v.model) || '-'}</td>
             ${docCells}
-            <td>${statusBadgeHTML(v.status)}</td>
+            <td>${v.is_active ? statusBadgeHTML(v.status) : '<span class="badge bg-secondary"><i class="fa-solid fa-ban"></i> Dormant</span>'}</td>
             <td class="text-center text-nowrap">
                 <button class="action-btn btn-view" title="View full details" onclick="viewVehicle(${v.id})"><i class="fa-solid fa-eye"></i></button>
                 <button class="action-btn btn-renew" title="Record a renewal" onclick="openRenewModal(${v.id})"><i class="fa-solid fa-rotate"></i></button>
@@ -758,6 +766,7 @@ async function editVehicle(id) {
     setVal('modalOdometer', vehicle.odometer_km);
     setVal('modalOwner', vehicle.owner_name);
     setVal('modalRemarks', vehicle.remarks);
+    setChecked('modalIsActive', vehicle.is_active);
 
     DOC_TYPES.forEach(dt => {
         const doc = vehicle.documents[dt.code] || {};
@@ -823,6 +832,7 @@ async function saveVehicle() {
         odometer_km: val('modalOdometer'),
         owner_name: val('modalOwner'),
         remarks: val('modalRemarks'),
+        is_active: checked('modalIsActive'),
         change_note: val('modalChangeNote'),
         documents: documents,
         tyres: collectTyres(),

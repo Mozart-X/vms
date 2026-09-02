@@ -351,8 +351,13 @@ def serialize_vehicle(vehicle, today=None, include_detail=False):
 def dashboard_counts(vehicles=None, today=None):
     today = today or timezone.localdate()
     vehicles = vehicles if vehicles is not None else list(vehicle_queryset())
-    counts = {'total': 0, 'active': 0, 'expiring': 0, 'expired': 0}
+    counts = {'total': 0, 'active': 0, 'expiring': 0, 'expired': 0, 'dormant': 0}
     for v in vehicles:
+        # Dormant vehicles are set aside: they don't count toward the fleet
+        # total or the expiry buckets, only their own tally.
+        if not v.is_active:
+            counts['dormant'] += 1
+            continue
         counts['total'] += 1
         states = vehicle_doc_states(v, today)
         # Buckets deliberately overlap: a vehicle with an expired tax and a
@@ -568,10 +573,14 @@ def record_renewal(document, *, previous_renewal, previous_expiry, note, user, a
 # Expiry report (used by the export and the alert command)
 # --------------------------------------------------------------------------
 def expiry_rows(today=None, alert_days=None, include_unset=False):
-    """Flat list of (vehicle, document, status, days) sorted by urgency."""
+    """Flat list of (vehicle, document, status, days) sorted by urgency.
+
+    Dormant (retired / written-off) vehicles are skipped: a flood-swept lorry
+    should not keep generating tax-renewal reminders.
+    """
     today = today or timezone.localdate()
     rows = []
-    for vehicle in vehicle_queryset():
+    for vehicle in vehicle_queryset().filter(is_active=True):
         for doc in vehicle.documents.all():
             limit = alert_days if alert_days is not None else doc.alert_days
             state, days = doc_status(doc.expiry_date, limit, today)

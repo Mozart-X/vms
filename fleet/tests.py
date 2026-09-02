@@ -171,3 +171,69 @@ class NepaliMessagePlaceholderTests(TestCase):
         msg = self._msg(self.today + datetime.timedelta(days=4), '{days_left_np}|{days_np}')
         self.assertIn('४', msg)                  # 4 in Devanagari
         self.assertNotIn('4', msg)               # no ASCII digit leaks
+
+
+class DormantVehicleTests(TestCase):
+    """is_active=False must actually retire a vehicle: hidden from the fleet
+    views and counts, and skipped by SMS reminders, but still reachable."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.tax = DocumentType.objects.get(code='tax')
+        self.today = datetime.date(2026, 9, 2)
+        self.active = Vehicle.objects.create(veh_no='active 1', is_active=True)
+        VehicleDocument.objects.create(
+            vehicle=self.active, doc_type=self.tax,
+            expiry_date=self.today - datetime.timedelta(days=5))
+        self.dormant = Vehicle.objects.create(veh_no='flood 1', is_active=False)
+        VehicleDocument.objects.create(
+            vehicle=self.dormant, doc_type=self.tax,
+            expiry_date=self.today - datetime.timedelta(days=5))
+        User = get_user_model()
+        User.objects.create_superuser('admin', password='pw-12345!')
+        self.client.login(username='admin', password='pw-12345!')
+
+    def _list(self, scope):
+        d = self.client.get(f'/api/vehicles/?scope={scope}').json()
+        return d, {v['veh_no'] for v in d['vehicles']}
+
+    def test_dormant_hidden_from_normal_scopes(self):
+        for scope in ('all', 'active', 'expiring', 'expired'):
+            _, names = self._list(scope)
+            self.assertNotIn('FLOOD 1', names, f'dormant leaked into scope={scope}')
+
+    def test_dormant_scope_shows_only_dormant(self):
+        _, names = self._list('dormant')
+        self.assertEqual(names, {'FLOOD 1'})
+
+    def test_counts_exclude_dormant(self):
+        d, _ = self._list('all')
+        self.assertEqual(d['counts']['dormant'], 1)
+        self.assertEqual(d['counts']['total'], 1)      # only the active one
+        self.assertEqual(d['counts']['expired'], 1)    # the active one's tax
+
+    def test_sms_skips_dormant(self):
+        cfg = SMSSettings.load()
+        cfg.enabled = True
+        cfg.notify_on_expiry = True
+        cfg.save()
+        AlertRecipient.objects.create(name='Boss', phone='9800000000')
+        pending = smsmod.collect_due_alerts(cfg, self.today)
+        vehnos = {p['vehicle'].veh_no for p in pending}
+        self.assertIn('ACTIVE 1', vehnos)
+        self.assertNotIn('FLOOD 1', vehnos)
+
+    def test_detail_still_reachable(self):
+        r = self.client.get(f'/api/vehicles/{self.dormant.pk}/')
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()['vehicle']['is_active'])
+
+    def test_can_toggle_via_save(self):
+        import json
+        r = self.client.post(
+            f'/api/vehicles/{self.active.pk}/save/',
+            data=json.dumps({'veh_no': 'ACTIVE 1', 'is_active': False}),
+            content_type='application/json')
+        self.assertTrue(r.json()['ok'])
+        self.active.refresh_from_db()
+        self.assertFalse(self.active.is_active)
