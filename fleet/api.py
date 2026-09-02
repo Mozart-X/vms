@@ -143,7 +143,7 @@ def vehicle_list(request):
 
     all_vehicles = list(svc.vehicle_queryset())          # counters ignore filters
     vehicles = list(qs)
-    if scope == 'dormant':
+    if scope == 'retired':
         # The one view that shows retired vehicles - everything else hides them.
         vehicles = [v for v in vehicles if not v.is_active]
     else:

@@ -257,6 +257,6 @@ input.bs-np.is-bad {
     .top-right { width: 100%; }
 }
 
-/* Dormant (retired / written-off) vehicles: muted so they read as set-aside. */
-tr.dormant-row td { opacity: 0.62; }
-tr.dormant-row td:first-child { opacity: 0.78; }
+/* Retired (written-off) vehicles: muted so they read as set-aside. */
+tr.retired-row td { opacity: 0.62; }
+tr.retired-row td:first-child { opacity: 0.78; }

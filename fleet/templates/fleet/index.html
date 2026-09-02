@@ -100,10 +100,9 @@
         </div>
 
         <ul>
-            <li class="active" data-nav="all" onclick="filterTable('all', this)"><i class="fa-solid fa-chart-line"></i> Dashboard</li>
-            <li data-nav="all" onclick="filterTable('all', this)"><i class="fa-solid fa-truck"></i> Vehicles</li>
-            <li data-nav="dormant" onclick="filterTable('dormant', this)"><i class="fa-solid fa-ban"></i> Dormant
-                <span class="badge bg-secondary ms-1" id="dormantCount" style="display:none;">0</span>
+            <li class="active" data-nav="all" onclick="filterTable('all', this)"><i class="fa-solid fa-truck"></i> Vehicles</li>
+            <li data-nav="retired" onclick="filterTable('retired', this)"><i class="fa-solid fa-ban"></i> Retired
+                <span class="badge bg-secondary ms-1" id="retiredCount" style="display:none;">0</span>
             </li>
             <li onclick="openAddModal()"><i class="fa-solid fa-circle-plus"></i> Add Vehicle</li>
             <li onclick="exportExcel()"><i class="fa-solid fa-file-excel"></i> Export to Excel</li>
@@ -312,9 +311,9 @@
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" role="switch" id="modalIsActive" checked>
                                     <label class="form-check-label" for="modalIsActive">
-                                        <strong>Operational</strong> &mdash; untick to mark this vehicle <em>Dormant</em>
-                                        (retired / written-off). Dormant vehicles drop off the dashboard and stop
-                                        generating SMS reminders, but their full record is kept.
+                                        <strong>Operational</strong> &mdash; untick to mark this vehicle <em>Retired</em>
+                                        (written-off / no longer in service). Retired vehicles drop off the dashboard
+                                        and stop generating SMS reminders, but their full record is kept.
                                     </label>
                                 </div>
                             </div>

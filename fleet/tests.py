@@ -203,12 +203,12 @@ class DormantVehicleTests(TestCase):
             self.assertNotIn('FLOOD 1', names, f'dormant leaked into scope={scope}')
 
     def test_dormant_scope_shows_only_dormant(self):
-        _, names = self._list('dormant')
+        _, names = self._list('retired')
         self.assertEqual(names, {'FLOOD 1'})
 
     def test_counts_exclude_dormant(self):
         d, _ = self._list('all')
-        self.assertEqual(d['counts']['dormant'], 1)
+        self.assertEqual(d['counts']['retired'], 1)
         self.assertEqual(d['counts']['total'], 1)      # only the active one
         self.assertEqual(d['counts']['expired'], 1)    # the active one's tax
 

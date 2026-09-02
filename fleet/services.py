@@ -351,12 +351,12 @@ def serialize_vehicle(vehicle, today=None, include_detail=False):
 def dashboard_counts(vehicles=None, today=None):
     today = today or timezone.localdate()
     vehicles = vehicles if vehicles is not None else list(vehicle_queryset())
-    counts = {'total': 0, 'active': 0, 'expiring': 0, 'expired': 0, 'dormant': 0}
+    counts = {'total': 0, 'active': 0, 'expiring': 0, 'expired': 0, 'retired': 0}
     for v in vehicles:
-        # Dormant vehicles are set aside: they don't count toward the fleet
+        # Retired vehicles are set aside: they don't count toward the fleet
         # total or the expiry buckets, only their own tally.
         if not v.is_active:
-            counts['dormant'] += 1
+            counts['retired'] += 1
             continue
         counts['total'] += 1
         states = vehicle_doc_states(v, today)
