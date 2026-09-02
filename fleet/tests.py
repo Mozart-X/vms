@@ -43,24 +43,28 @@ class ReminderCadenceTests(TestCase):
                 fired.append(day)
         return doc, fired
 
-    def test_within_stage_gap_is_never_below_cadence(self):
+    def test_warning_gap_is_never_below_cadence(self):
         # Expiry deliberately off any tidy 3-day calendar boundary.
         expiry = datetime.date(2026, 9, 4)
         _, fired = self._run_daily(expiry, -15, 20)
 
-        # Split reminders into the two stages and check spacing within each.
         warn = [d for d in fired if d <= expiry]
-        expired = [d for d in fired if d > expiry]
-        for stage_days in (warn, expired):
-            gaps = [(stage_days[i + 1] - stage_days[i]).days
-                    for i in range(len(stage_days) - 1)]
-            self.assertTrue(
-                all(g >= self.cfg.repeat_every_days for g in gaps),
-                f'reminders sent closer than the cadence: {gaps} in '
-                f'{[d.isoformat() for d in stage_days]}',
-            )
+        gaps = [(warn[i + 1] - warn[i]).days for i in range(len(warn) - 1)]
+        self.assertTrue(
+            all(g >= self.cfg.repeat_every_days for g in gaps),
+            f'warnings sent closer than the cadence: {gaps}',
+        )
         self.assertTrue(warn, 'expected at least one warning-stage reminder')
-        self.assertTrue(expired, 'expected at least one expired-stage reminder')
+
+    def test_expired_notifies_exactly_once(self):
+        # Even with repeat reminders ON, an expired document gets ONE notice,
+        # the day after it lapses, then silence.
+        expiry = datetime.date(2026, 9, 4)
+        _, fired = self._run_daily(expiry, -1, 40)
+        expired = [d for d in fired if d > expiry]
+        self.assertEqual(len(expired), 1, f'expected one expired notice, got {expired}')
+        self.assertEqual(expired[0], expiry + datetime.timedelta(days=1),
+                         'the expired notice should land the day after expiry')
 
     def test_first_repeat_is_a_full_cadence_after_the_first_notice(self):
         expiry = datetime.date(2026, 9, 4)

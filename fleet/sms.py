@@ -104,28 +104,25 @@ def send_sms(phone, message, *, settings_obj=None, vehicle=None, document=None,
 # Expiry reminder run
 # --------------------------------------------------------------------------
 def _bucket(cfg, doc, today, expired):
-    """Repeat-reminder bucket, so a document nags every N days, not daily.
+    """Which repeat-cycle a reminder falls in - drives the "don't nag" dedup.
 
-    The bucket is anchored to the day *this* document entered its current
-    stage, rather than to the global calendar:
+    Once a document has actually expired it gets exactly ONE notification, ever:
+    the day after it lapses the recipient is told "expired 1 day ago", and then
+    it stops. So the expired stage is always a single bucket, regardless of the
+    repeat setting - no point nagging every few days about something already
+    gone; the vehicle shows up on the dashboard for that.
 
-      * warning stage  -> expiry - alert_days (first day it counts as expiring)
-      * expired stage  -> expiry + 1          (first day it counts as expired)
-
-    That way the first reminder of a stage and every repeat land a full
-    cadence apart. Anchoring to the calendar instead let a document that
-    entered a stage mid-cycle get nagged on two consecutive days at the cycle
-    boundary. (The single warn->expired handover message is separate: it is a
-    different stage, so notify-on-expiry still fires it the day expiry passes.)
-
-    Repeat off -> one bucket forever, i.e. notify once per expiry+stage+phone.
+    The pre-expiry *warning* stage is the one that may repeat (when
+    ``repeat_reminders`` is on). Its bucket is anchored to the day the document
+    entered the warning window (expiry - alert_days) and is ``repeat_every_days``
+    wide, so the first reminder and each repeat land a full cadence apart rather
+    than nagging two days running at a calendar boundary.
     """
+    if expired:
+        return 0
     if not cfg.repeat_reminders or not doc.expiry_date:
         return 0
-    if expired:
-        stage_start = doc.expiry_date.toordinal() + 1
-    else:
-        stage_start = doc.expiry_date.toordinal() - cfg.alert_days
+    stage_start = doc.expiry_date.toordinal() - cfg.alert_days
     return (today.toordinal() - stage_start) // max(cfg.repeat_every_days, 1)
 
 
