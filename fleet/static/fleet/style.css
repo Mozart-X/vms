@@ -259,9 +259,64 @@ input.bs-np.is-bad {
 .nav-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 1040; }
 .nav-backdrop.show { display: block; }
 
-/* Retired (written-off) vehicles: muted so they read as set-aside. */
-tr.retired-row td { opacity: 0.62; }
-tr.retired-row td:first-child { opacity: 0.78; }
+/* ------------------------------------------------------------------
+   Fleet cards - one boxed card per vehicle, a responsive grid that is
+   one column on a phone and several across on a wide screen.
+   ------------------------------------------------------------------ */
+.fleet-search { position: relative; }
+.fleet-search i {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    color: #adb5bd; pointer-events: none;
+}
+.fleet-search input { padding-left: 38px; }
+
+.vehicle-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+}
+.vehicle-empty { grid-column: 1 / -1; }
+
+.vehicle-card {
+    border: 1px solid #e3e6ea; border-left: 4px solid #adb5bd;
+    border-radius: 10px; padding: 14px 16px; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    display: flex; flex-direction: column;
+}
+.vehicle-card.status-expired  { border-left-color: #dc3545; }
+.vehicle-card.status-expiring { border-left-color: #d97706; }
+.vehicle-card.status-active   { border-left-color: #10b981; }
+.vehicle-card.status-retired  { border-left-color: #6c757d; opacity: 0.8; }
+
+.vc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.vc-title { display: flex; flex-direction: column; min-width: 0; }
+.vc-no { font-weight: 700; color: #0d1b2a; font-size: 1.02rem; line-height: 1.2; }
+.vc-model { font-size: 0.78rem; color: #6c757d; }
+.vc-driver { font-size: 0.76rem; color: #6c757d; margin: 7px 0 11px; }
+.vc-driver i { color: #c5a059; margin-right: 4px; }
+
+.vc-docs { display: flex; flex-wrap: wrap; gap: 8px; }
+.doc-chip {
+    flex: 1 1 110px; min-width: 104px; border: 1px solid #e3e6ea;
+    border-radius: 8px; overflow: hidden; font-size: 0.74rem; background: #fff;
+}
+.doc-chip .dc-name {
+    background: #ece9fb; color: #5b3fa0; font-weight: 600;
+    padding: 4px 8px; border-bottom: 1px solid #e3e6ea;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.doc-chip .dc-date { padding: 2px 8px; color: #495057; white-space: nowrap; }
+.doc-chip .dc-k { color: #adb5bd; margin-right: 3px; font-size: 0.68rem; }
+.doc-chip.status-expired  .dc-exp { color: #dc3545; font-weight: 700; }
+.doc-chip.status-expiring .dc-exp { color: #d97706; font-weight: 700; }
+.doc-chip.status-active   .dc-exp { color: #0f7b4f; }
+.doc-chip.unset { opacity: 0.6; }
+.doc-chip.unset .dc-name { background: #f1f3f5; color: #868e96; }
+
+.vc-actions {
+    display: flex; gap: 8px; justify-content: flex-end;
+    margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f3f5;
+}
 
 /* ------------------------------------------------------------------
    Tablet / phone (<= 991px): the sidebar becomes a hamburger drawer
@@ -279,17 +334,6 @@ tr.retired-row td:first-child { opacity: 0.78; }
         width: 250px; height: 100vh;
     }
     .sidebar.open { transform: translateX(0); }
-
-    /* Actions column pinned to the right edge, so Edit / Renew / View /
-       Delete are always tappable without scrolling the table sideways. */
-    #tableWrapper table th:last-child,
-    #tableWrapper table td:last-child {
-        position: sticky; right: 0; z-index: 2;
-        background: #fff;
-        box-shadow: -6px 0 6px -4px rgba(0, 0, 0, 0.12);
-    }
-    #tableWrapper table thead th:last-child { background: #f1f3f5; }
-    tr.retired-row td:last-child { background: #fff; }   /* keep it opaque */
 }
 
 /* ------------------------------------------------------------------

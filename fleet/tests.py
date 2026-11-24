@@ -305,6 +305,8 @@ class DashboardRenderTests(TestCase):
         self.assertIn('smsFailBanner', html)      # failure banner element
         self.assertIn('modalIsActive', html)       # retire toggle
         self.assertIn("filterTable('retired'", html)
+        self.assertIn('vehicleCards', html)      # card grid container
+        self.assertIn('fleetSearch', html)       # search bar above the list
 
     def test_bootstrap_reports_sms_failures(self):
         from fleet.models import SMSLog

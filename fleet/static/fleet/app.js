@@ -406,7 +406,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (el('usersModal')) usersModal = new bootstrap.Modal(el('usersModal'));
     if (el('notificationsModal')) notificationsModal = new bootstrap.Modal(el('notificationsModal'));
 
-    el('searchBox').addEventListener('keyup', onSearchKeyup);
+    el('fleetSearch').addEventListener('keyup', onSearchKeyup);
     document.querySelectorAll('#sidebar ul li').forEach(li =>
         li.addEventListener('click', () => toggleNav(false)));
     el('modalFileInput').addEventListener('change', handleFileUpload);
@@ -471,7 +471,7 @@ function logoutUser() {
 function onSearchKeyup() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-        state.query = el('searchBox').value.trim();
+        state.query = el('fleetSearch').value.trim();
         loadVehicles();
     }, 250);
 }
@@ -554,50 +554,75 @@ function statusBadgeHTML(status) {
     return '<span class="badge bg-success">Active</span>';
 }
 
+/* One card per vehicle: number/name header, a chip per document type (each
+   with its renewal + expiry date, colour-coded by status), then the action
+   buttons - all boxed together. Chips grow automatically as document types are
+   added in the admin. */
 function renderTable() {
-    const tbody = el('vehicleTableBody');
-    const columns = 4 + TABLE_DOC_TYPES.length;
-    tbody.innerHTML = '';
+    const container = el('vehicleCards');
+    if (!container) return;
 
     if (!state.vehicles.length) {
         const message = state.query
             ? `No vehicles match "${esc(state.query)}".`
             : 'No vehicles match this view.';
-        tbody.innerHTML = `<tr><td colspan="${columns}" class="text-center text-muted py-4">${message}</td></tr>`;
+        container.innerHTML = `<div class="vehicle-empty text-center text-muted py-5">${message}</div>`;
         return;
     }
+    container.innerHTML = state.vehicles.map(vehicleCardHTML).join('');
+}
 
-    state.vehicles.forEach(v => {
-        const driverBits = [];
-        if (v.driver_name) driverBits.push(esc(v.driver_name));
-        if (v.driver_phone) driverBits.push(esc(v.driver_phone));
-        const driverLine = driverBits.length
-            ? `<span class="row-subtext"><i class="fa-solid fa-id-card"></i>${driverBits.join(' &middot; ')}</span>`
-            : '<span class="row-subtext text-muted"><i class="fa-solid fa-id-card"></i>No driver assigned</span>';
-        const tyreLine = v.tyre_total
-            ? `<span class="row-subtext"><i class="fa-solid fa-circle-dot"></i>${v.tyre_count} tyre${v.tyre_count === 1 ? '' : 's'} fitted${v.tyre_total > v.tyre_count ? ` (${v.tyre_total} recorded)` : ''}</span>`
-            : '';
+function docChipHTML(doc, dt) {
+    const label = esc(dt.short_name || dt.name);
+    if (!doc || !doc.expiry_date) {
+        return `<div class="doc-chip unset">
+            <div class="dc-name">${label}</div>
+            <div class="dc-date"><span class="dc-k">Exp</span> not set</div>
+        </div>`;
+    }
+    const bs = state.calendar === 'bs';
+    const exp = (bs && doc.expiry_date_bs) ? doc.expiry_date_bs : doc.expiry_date;
+    const ren = doc.renewal_date
+        ? ((bs && doc.renewal_date_bs) ? doc.renewal_date_bs : doc.renewal_date)
+        : '—';
+    return `<div class="doc-chip status-${esc(doc.status)}" title="${esc(doc.days_phrase)}">
+        <div class="dc-name">${label}</div>
+        <div class="dc-date"><span class="dc-k">Ren</span> ${esc(ren)}</div>
+        <div class="dc-date dc-exp"><span class="dc-k">Exp</span> ${esc(exp)}</div>
+    </div>`;
+}
 
-        const docCells = TABLE_DOC_TYPES
-            .map(dt => `<td>${docCellHTML(v.documents[dt.code])}</td>`)
-            .join('');
-
-        const row = document.createElement('tr');
-        if (!v.is_active) row.classList.add('retired-row');
-        row.innerHTML = `
-            <td><strong>${esc(v.veh_no)}</strong>${driverLine}${tyreLine}</td>
-            <td>${esc(v.model) || '-'}</td>
-            ${docCells}
-            <td>${v.is_active ? statusBadgeHTML(v.status) : '<span class="badge bg-secondary"><i class="fa-solid fa-ban"></i> Retired</span>'}</td>
-            <td class="text-center text-nowrap">
-                <button class="action-btn btn-view" title="View full details" onclick="viewVehicle(${v.id})"><i class="fa-solid fa-eye"></i></button>
-                <button class="action-btn btn-renew" title="Record a renewal" onclick="openRenewModal(${v.id})"><i class="fa-solid fa-rotate"></i></button>
-                <button class="action-btn btn-edit" title="Edit" onclick="editVehicle(${v.id})"><i class="fa-solid fa-pen-to-square"></i></button>
-                <button class="action-btn btn-delete" title="Delete" onclick="deleteVehicle(${v.id})"><i class="fa-solid fa-trash"></i></button>
-            </td>
-        `;
-        tbody.appendChild(row);
-    });
+function vehicleCardHTML(v) {
+    const retired = !v.is_active;
+    const statusClass = retired ? 'retired' : v.status;
+    const driver = v.driver_name
+        ? `${esc(v.driver_name)}${v.driver_phone ? ' &middot; ' + esc(v.driver_phone) : ''}`
+        : 'No driver assigned';
+    const tyreLine = v.tyre_total
+        ? ` &middot; <i class="fa-solid fa-circle-dot"></i> ${v.tyre_count} tyre${v.tyre_count === 1 ? '' : 's'}`
+        : '';
+    const chips = DOC_TYPES.map(dt => docChipHTML(v.documents[dt.code], dt)).join('');
+    const badge = retired
+        ? '<span class="badge bg-secondary"><i class="fa-solid fa-ban"></i> Retired</span>'
+        : statusBadgeHTML(v.status);
+    return `
+    <div class="vehicle-card status-${statusClass}">
+        <div class="vc-head">
+            <div class="vc-title">
+                <span class="vc-no">${esc(v.veh_no)}</span>
+                ${v.model ? `<span class="vc-model">${esc(v.model)}</span>` : ''}
+            </div>
+            ${badge}
+        </div>
+        <div class="vc-driver"><i class="fa-solid fa-id-card"></i> ${driver}${tyreLine}</div>
+        <div class="vc-docs">${chips}</div>
+        <div class="vc-actions">
+            <button class="action-btn btn-view" title="View full details" onclick="viewVehicle(${v.id})"><i class="fa-solid fa-eye"></i></button>
+            <button class="action-btn btn-renew" title="Record a renewal" onclick="openRenewModal(${v.id})"><i class="fa-solid fa-rotate"></i></button>
+            <button class="action-btn btn-edit" title="Edit" onclick="editVehicle(${v.id})"><i class="fa-solid fa-pen-to-square"></i></button>
+            <button class="action-btn btn-delete" title="Delete" onclick="deleteVehicle(${v.id})"><i class="fa-solid fa-trash"></i></button>
+        </div>
+    </div>`;
 }
 
 /* ------------------------------------------------------------
@@ -891,7 +916,7 @@ async function saveVehicle() {
             // Snap back to the full, unfiltered list so what was just added is
             // always visible.
             state.query = '';
-            if (el('searchBox')) el('searchBox').value = '';
+            if (el('fleetSearch')) el('fleetSearch').value = '';
             filterTable('all');
         }
     } catch (e) {

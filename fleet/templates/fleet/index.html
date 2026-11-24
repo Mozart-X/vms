@@ -128,9 +128,8 @@
                 <button type="button" class="nav-toggle" onclick="toggleNav()" aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
                 <h1 class="premium-title">Bhotekoshi Group</h1>
             </div>
-            <div class="top-right d-flex align-items-center gap-3">
+            <div class="top-right d-flex align-items-center gap-3 justify-content-end">
                 <span id="loggedInUserLabel" class="badge bg-secondary text-white p-2" style="font-size: 0.9rem;"><i class="fa-solid fa-user"></i> {{ request.user.username|title }}</span>
-                <input type="text" id="searchBox" class="form-control" placeholder="Search Vehicle Number...">
             </div>
         </div>
 
@@ -208,22 +207,15 @@
                         </button>
                     </div>
                 </div>
+                <div class="fleet-search mt-3">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="fleetSearch" class="form-control" placeholder="Search vehicle number, model, driver, chassis, tyre serial…">
+                </div>
                 <hr>
-                <div class="table-responsive" id="tableWrapper">
-                    <table class="table table-hover align-middle" style="font-size: 0.9rem;">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Vehicle No.</th>
-                                <th>Model</th>
-                                {% for dt in table_doc_types %}<th>{{ dt.short_name|default:dt.name }}</th>{% endfor %}
-                                <th>Status</th>
-                                <th class="text-center">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="vehicleTableBody">
-                            <!-- Rows injected by JavaScript -->
-                        </tbody>
-                    </table>
+                <div id="tableWrapper">
+                    <div id="vehicleCards" class="vehicle-cards">
+                        <!-- Vehicle cards injected by JavaScript -->
+                    </div>
                 </div>
             </div>
         </div>
