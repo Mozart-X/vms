@@ -318,6 +318,18 @@ input.bs-np.is-bad {
     margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f3f5;
 }
 
+/* Which fleet layout shows: the table on wide screens, cards on narrow ones.
+   Both are rendered from the same data; CSS just reveals the one that fits. */
+.fleet-card-view { display: none; }
+@media (max-width: 991px) {
+    .fleet-table-view { display: none; }
+    .fleet-card-view { display: grid; }
+}
+
+/* Retired (written-off) vehicles in the table: muted so they read as set-aside. */
+tr.retired-row td { opacity: 0.62; }
+tr.retired-row td:first-child { opacity: 0.78; }
+
 /* ------------------------------------------------------------------
    Tablet / phone (<= 991px): the sidebar becomes a hamburger drawer
    that slides in over the page instead of a shrunk desktop column.
@@ -357,6 +369,11 @@ input.bs-np.is-bad {
     .today-stamp { font-size: 0.72rem; }
     .modal-body { padding: 14px !important; }
     .settings-block { padding: 10px !important; }
+
+    /* Fleet toolbar: the controls take their own full-width row and the two
+       buttons share it, instead of overflowing off the right edge. */
+    .fleet-actions { width: 100%; }
+    .fleet-actions .btn { flex: 1 1 auto; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 
     table.detail-table, table.table { font-size: 0.78rem; }
     /* Keep the SMS log readable by scrolling horizontally, not crushing. */

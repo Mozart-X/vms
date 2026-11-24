@@ -554,22 +554,71 @@ function statusBadgeHTML(status) {
     return '<span class="badge bg-success">Active</span>';
 }
 
-/* One card per vehicle: number/name header, a chip per document type (each
-   with its renewal + expiry date, colour-coded by status), then the action
-   buttons - all boxed together. Chips grow automatically as document types are
-   added in the admin. */
+/* Two layouts from the same data: the classic table on wide screens (desktop)
+   and one card per vehicle on narrow screens (phone/tablet). CSS shows whichever
+   fits the viewport, so both are kept in sync without reacting to resizes. */
 function renderTable() {
+    renderVehicleCards();
+    renderVehicleRows();
+}
+
+/* Cards: number/name header, a chip per document type (renewal + expiry date,
+   colour-coded by status), then the action buttons - all boxed together. Chips
+   grow automatically as document types are added in the admin. */
+function renderVehicleCards() {
     const container = el('vehicleCards');
     if (!container) return;
-
     if (!state.vehicles.length) {
-        const message = state.query
-            ? `No vehicles match "${esc(state.query)}".`
-            : 'No vehicles match this view.';
-        container.innerHTML = `<div class="vehicle-empty text-center text-muted py-5">${message}</div>`;
+        container.innerHTML = `<div class="vehicle-empty text-center text-muted py-5">${emptyMessage()}</div>`;
         return;
     }
     container.innerHTML = state.vehicles.map(vehicleCardHTML).join('');
+}
+
+function emptyMessage() {
+    return state.query ? `No vehicles match "${esc(state.query)}".`
+                       : 'No vehicles match this view.';
+}
+
+/* The original desktop table. */
+function renderVehicleRows() {
+    const tbody = el('vehicleTableBody');
+    if (!tbody) return;
+    const columns = 4 + TABLE_DOC_TYPES.length;
+    tbody.innerHTML = '';
+    if (!state.vehicles.length) {
+        tbody.innerHTML = `<tr><td colspan="${columns}" class="text-center text-muted py-4">${emptyMessage()}</td></tr>`;
+        return;
+    }
+    state.vehicles.forEach(v => {
+        const driverBits = [];
+        if (v.driver_name) driverBits.push(esc(v.driver_name));
+        if (v.driver_phone) driverBits.push(esc(v.driver_phone));
+        const driverLine = driverBits.length
+            ? `<span class="row-subtext"><i class="fa-solid fa-id-card"></i>${driverBits.join(' &middot; ')}</span>`
+            : '<span class="row-subtext text-muted"><i class="fa-solid fa-id-card"></i>No driver assigned</span>';
+        const tyreLine = v.tyre_total
+            ? `<span class="row-subtext"><i class="fa-solid fa-circle-dot"></i>${v.tyre_count} tyre${v.tyre_count === 1 ? '' : 's'} fitted${v.tyre_total > v.tyre_count ? ` (${v.tyre_total} recorded)` : ''}</span>`
+            : '';
+        const docCells = TABLE_DOC_TYPES
+            .map(dt => `<td>${docCellHTML(v.documents[dt.code])}</td>`)
+            .join('');
+        const row = document.createElement('tr');
+        if (!v.is_active) row.classList.add('retired-row');
+        row.innerHTML = `
+            <td><strong>${esc(v.veh_no)}</strong>${driverLine}${tyreLine}</td>
+            <td>${esc(v.model) || '-'}</td>
+            ${docCells}
+            <td>${v.is_active ? statusBadgeHTML(v.status) : '<span class="badge bg-secondary"><i class="fa-solid fa-ban"></i> Retired</span>'}</td>
+            <td class="text-center text-nowrap">
+                <button class="action-btn btn-view" title="View full details" onclick="viewVehicle(${v.id})"><i class="fa-solid fa-eye"></i></button>
+                <button class="action-btn btn-renew" title="Record a renewal" onclick="openRenewModal(${v.id})"><i class="fa-solid fa-rotate"></i></button>
+                <button class="action-btn btn-edit" title="Edit" onclick="editVehicle(${v.id})"><i class="fa-solid fa-pen-to-square"></i></button>
+                <button class="action-btn btn-delete" title="Delete" onclick="deleteVehicle(${v.id})"><i class="fa-solid fa-trash"></i></button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
 }
 
 function docChipHTML(doc, dt) {
@@ -585,10 +634,17 @@ function docChipHTML(doc, dt) {
     const ren = doc.renewal_date
         ? ((bs && doc.renewal_date_bs) ? doc.renewal_date_bs : doc.renewal_date)
         : '—';
+    // Same status icons the desktop table uses: a warning triangle once expired,
+    // a clock while it is counting down.
+    const icon = doc.status === 'expired'
+        ? ' <i class="fa-solid fa-triangle-exclamation"></i>'
+        : doc.status === 'expiring'
+            ? ' <i class="fa-solid fa-clock"></i>'
+            : '';
     return `<div class="doc-chip status-${esc(doc.status)}" title="${esc(doc.days_phrase)}">
         <div class="dc-name">${label}</div>
         <div class="dc-date"><span class="dc-k">Ren</span> ${esc(ren)}</div>
-        <div class="dc-date dc-exp"><span class="dc-k">Exp</span> ${esc(exp)}</div>
+        <div class="dc-date dc-exp"><span class="dc-k">Exp</span> ${esc(exp)}${icon}</div>
     </div>`;
 }
 

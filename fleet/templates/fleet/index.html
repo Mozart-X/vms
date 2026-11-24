@@ -189,12 +189,12 @@
         <!-- Vehicle Table -->
         <div class="container-fluid mt-5 mb-5">
             <div class="card p-4 shadow-sm border-0" style="border-radius: 10px;">
-                <div class="d-flex justify-content-between align-items-center">
-                    <h4 style="color: #0d1b2a; font-weight: 700;">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h4 class="mb-0" style="color: #0d1b2a; font-weight: 700;">
                         <i class="fa-solid fa-list"></i> Fleet Inventory
                         <span id="currentFilterLabel" class="badge bg-secondary ms-2" style="font-size: 0.8rem;">Showing: All</span>
                     </h4>
-                    <div class="d-flex gap-2 align-items-center">
+                    <div class="d-flex gap-2 align-items-center flex-wrap fleet-actions">
                         <div class="form-check form-switch mb-0 me-1" title="Show all dates in Bikram Sambat instead of A.D.">
                             <input class="form-check-input" type="checkbox" id="bsToggle" onchange="toggleCalendar()">
                             <label class="form-check-label" for="bsToggle" style="font-size: 0.82rem; color: #495057; white-space: nowrap;">B.S. dates</label>
@@ -213,7 +213,25 @@
                 </div>
                 <hr>
                 <div id="tableWrapper">
-                    <div id="vehicleCards" class="vehicle-cards">
+                    <!-- Desktop / wide screens: the classic table -->
+                    <div class="table-responsive fleet-table-view">
+                        <table class="table table-hover align-middle" style="font-size: 0.9rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Vehicle No.</th>
+                                    <th>Model</th>
+                                    {% for dt in table_doc_types %}<th>{{ dt.short_name|default:dt.name }}</th>{% endfor %}
+                                    <th>Status</th>
+                                    <th class="text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vehicleTableBody">
+                                <!-- Rows injected by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <!-- Phones / tablets: one card per vehicle -->
+                    <div id="vehicleCards" class="vehicle-cards fleet-card-view">
                         <!-- Vehicle cards injected by JavaScript -->
                     </div>
                 </div>
