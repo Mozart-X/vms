@@ -144,6 +144,12 @@
                 </div>
             </div>
 
+            <!-- SMS failure banner (admins) -->
+            <div id="smsFailBanner" class="alert alert-danger d-none align-items-center justify-content-between flex-wrap gap-2 mb-3" role="alert">
+                <span><i class="fa-solid fa-triangle-exclamation"></i> <strong id="smsFailText"></strong></span>
+                {% if is_admin %}<button type="button" class="btn btn-sm btn-outline-light" onclick="openNotificationsModal()">Open Notifications</button>{% endif %}
+            </div>
+
             <!-- Dashboard Cards -->
             <div class="row g-4">
                 <div class="col-lg-3">
@@ -901,8 +907,8 @@
                     <!-- 5. Log -->
                     <div class="settings-block">
                         <h6>Recent Messages</h6>
-                        <div style="max-height: 240px; overflow-y: auto;">
-                            <table class="detail-table">
+                        <div style="max-height: 240px; overflow: auto;">
+                            <table class="detail-table sms-log-table">
                                 <thead>
                                     <tr><th>When</th><th>To</th><th>Vehicle</th><th>Status</th><th>Message</th></tr>
                                 </thead>

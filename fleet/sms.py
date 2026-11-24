@@ -31,6 +31,41 @@ def normalise_phone(phone):
     return ''.join(ch for ch in str(phone or '') if ch.isdigit() or ch == '+').strip()
 
 
+def _provider_ok(resp):
+    """Did the gateway actually accept the message?
+
+    Nepali gateways (Sparrow SMS and friends) return **HTTP 200 even on
+    failure**, putting the real outcome in the JSON body, e.g.
+    ``{"error":true,"message":"The provided Auth Token is not valid."}``.
+    Trusting the HTTP status alone logged those as "Sent" when nothing was ever
+    delivered - so a broken token silently ate every reminder. Inspect the body
+    when it is JSON; fall back to the HTTP status only for non-JSON replies.
+    """
+    if not (200 <= resp.status_code < 300):
+        return False
+    try:
+        data = resp.json()
+    except ValueError:
+        return True                       # non-JSON 2xx: HTTP status is all we have
+    if not isinstance(data, dict):
+        return True
+    if 'error' in data:                   # Sparrow: error=false means success
+        err = data['error']
+        if isinstance(err, bool):
+            return not err
+        if isinstance(err, (int, float)):
+            return err == 0
+        if isinstance(err, str):
+            return err.strip().lower() in ('false', '0', 'no', '')
+        return not err                    # non-empty list/dict/other -> failure
+    if 'success' in data:                 # {"success": true/false}
+        return bool(data['success'])
+    status = str(data.get('status', '')).strip().lower()
+    if status in ('failed', 'error', 'rejected', 'invalid'):
+        return False
+    return True
+
+
 def send_sms(phone, message, *, settings_obj=None, vehicle=None, document=None,
              stage=SMSLog.STAGE_MANUAL, dedupe_key=''):
     """Send one message. Always returns the SMSLog row it created."""
@@ -87,8 +122,10 @@ def send_sms(phone, message, *, settings_obj=None, vehicle=None, document=None,
         else:
             resp = requests.post(cfg.api_url.strip(), data=payload, timeout=20)
         response_text = f'HTTP {resp.status_code}: {resp.text[:800]}'
-        if 200 <= resp.status_code < 300:
+        if _provider_ok(resp):
             status = SMSLog.STATUS_SENT
+        else:
+            logger.warning('SMS gateway rejected message to %s: %s', phone, response_text)
     except Exception as exc:  # network errors, DNS, timeouts, bad URL
         response_text = f'{type(exc).__name__}: {exc}'
         logger.warning('SMS send to %s failed: %s', phone, response_text)

@@ -7,6 +7,7 @@ are plain JSON.
 """
 import json
 import logging
+from datetime import timedelta
 
 from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model, update_session_auth_hash
@@ -106,7 +107,10 @@ def bootstrap(request):
         tyre_reasons=[{'value': v, 'label': l} for v, l in TyreChange.REASON_CHOICES],
         tyre_outcomes=[{'value': v, 'label': l} for v, l in TyreChange.OUTCOME_CHOICES],
         sms={'enabled': cfg.enabled, 'live': cfg.is_live,
-             'recipients': AlertRecipient.objects.filter(is_active=True).count()},
+             'recipients': AlertRecipient.objects.filter(is_active=True).count(),
+             'failures_recent': SMSLog.objects.filter(
+                 status=SMSLog.STATUS_FAILED,
+                 created_at__gte=timezone.now() - timedelta(days=3)).count()},
         nepali_calendar=bs.browser_payload(),
         today={'ad': timezone.localdate().isoformat(),
                'bs': svc.bs_iso(timezone.localdate()),

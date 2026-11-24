@@ -260,3 +260,42 @@ input.bs-np.is-bad {
 /* Retired (written-off) vehicles: muted so they read as set-aside. */
 tr.retired-row td { opacity: 0.62; }
 tr.retired-row td:first-child { opacity: 0.78; }
+
+/* ------------------------------------------------------------------
+   Phone layout (<= 576px). The desktop sidebar + wide tables looked
+   like a shrunk PC page; this makes it actually usable on a phone.
+   ------------------------------------------------------------------ */
+@media (max-width: 576px) {
+    .main { padding: 12px; }
+    .premium-title { font-size: 1.15rem !important; }
+    .topbar { padding: 10px 12px; }
+    .top-right { gap: 8px !important; flex-wrap: wrap; }
+
+    /* Sidebar becomes a horizontal, swipeable strip instead of a tall
+       full-width list that shoves the dashboard far down the page. */
+    .sidebar { padding: 8px 10px; }
+    .sidebar-logo { max-width: 120px; }
+    .sidebar ul {
+        display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px;
+        -webkit-overflow-scrolling: touch; padding-bottom: 4px; margin: 0;
+    }
+    .sidebar ul li {
+        white-space: nowrap; padding: 7px 12px; margin: 0;
+        border-radius: 6px; font-size: 0.85rem;
+    }
+    .sidebar ul li.mt-4 { margin-top: 0 !important; }
+
+    .dashboard-card { padding: 14px; }
+    .dashboard-card h1 { font-size: 1.6rem; margin: 6px 0 2px 0; }
+    .dashboard-card i { font-size: 1.6rem !important; }
+    .dashboard-card p { font-size: 0.82rem; }
+    .row.g-4 { --bs-gutter-y: 0.75rem; }
+
+    .today-stamp { font-size: 0.72rem; }
+    .modal-body { padding: 14px !important; }
+    .settings-block { padding: 10px !important; }
+
+    table.detail-table, table.table { font-size: 0.78rem; }
+    /* Keep the SMS log readable by scrolling horizontally, not crushing. */
+    table.sms-log-table { min-width: 560px; }
+}

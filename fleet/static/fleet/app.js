@@ -426,10 +426,29 @@ document.addEventListener('DOMContentLoaded', async function () {
         state.tyrePositions = boot.tyre_positions || [];
         state.tyreReasons = boot.tyre_reasons || [];
         state.tyreOutcomes = boot.tyre_outcomes || [];
+        showSmsFailBanner((boot.sms || {}).failures_recent || 0);
     } catch (e) { /* non-fatal - these only populate dropdowns */ }
 
     loadVehicles();
 });
+
+function showSmsFailBanner(count) {
+    const banner = el('smsFailBanner');
+    if (!banner) return;
+    if (count > 0) {
+        el('smsFailText').innerText =
+            `${count} SMS reminder${count === 1 ? '' : 's'} failed to send in the last 3 days. `
+            + `The gateway may be rejecting messages (e.g. wrong/expired API token). `
+            + `Reminders are NOT reaching anyone until this is fixed.`;
+        banner.classList.remove('d-none');
+        banner.classList.add('d-flex');
+    } else {
+        banner.classList.add('d-none');
+        banner.classList.remove('d-flex');
+    }
+    const dot = el('smsStatusDot');
+    if (dot && count > 0) { dot.className = 'status-dot off'; dot.title = `${count} SMS failed recently`; }
+}
 
 function logoutUser() {
     window.location.href = URLS.logout;

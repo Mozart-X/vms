@@ -241,3 +241,75 @@ class DormantVehicleTests(TestCase):
         self.assertTrue(r.json()['ok'])
         self.active.refresh_from_db()
         self.assertFalse(self.active.is_active)
+
+
+class SmsFailureDetectionTests(TestCase):
+    """The gateway returns HTTP 200 even on failure (error in the JSON body).
+    Those must be recorded as FAILED, not Sent."""
+
+    class _Resp:
+        def __init__(self, status, body):
+            self.status_code, self.text = status, body
+        def json(self):
+            import json as _j
+            return _j.loads(self.text)
+
+    def test_provider_ok_matrix(self):
+        ok = smsmod._provider_ok
+        self.assertTrue(ok(self._Resp(200, '{"error":false}')))
+        self.assertFalse(ok(self._Resp(200, '{"error":true,"message":"bad token"}')))
+        self.assertTrue(ok(self._Resp(200, 'plain OK')))
+        self.assertFalse(ok(self._Resp(502, 'Bad Gateway')))
+        self.assertFalse(ok(self._Resp(200, '{"success":false}')))
+
+    def test_send_sms_records_failed_on_body_error(self):
+        from unittest import mock
+        cfg = SMSSettings.load()
+        cfg.enabled = True
+        cfg.provider = SMSSettings.PROVIDER_SPARROW
+        cfg.api_url = 'http://example.test/sms'
+        cfg.api_token = 'TESTTOKEN'
+        cfg.save()
+        self.assertTrue(cfg.is_live)
+        resp = self._Resp(200, '{"error":true,"message":"The provided Auth Token is not valid."}')
+        with mock.patch.object(smsmod.requests, 'post', return_value=resp):
+            entry = smsmod.send_sms('9779800000000', 'hi', settings_obj=cfg)
+        self.assertEqual(entry.status, smsmod.SMSLog.STATUS_FAILED)
+
+    def test_send_sms_records_sent_on_body_success(self):
+        from unittest import mock
+        cfg = SMSSettings.load()
+        cfg.enabled = True
+        cfg.provider = SMSSettings.PROVIDER_SPARROW
+        cfg.api_url = 'http://example.test/sms'
+        cfg.api_token = 'TESTTOKEN'
+        cfg.save()
+        resp = self._Resp(200, '{"error":false,"message":"1 messages has been queued for delivery."}')
+        with mock.patch.object(smsmod.requests, 'post', return_value=resp):
+            entry = smsmod.send_sms('9779800000000', 'hi', settings_obj=cfg)
+        self.assertEqual(entry.status, smsmod.SMSLog.STATUS_SENT)
+
+
+class DashboardRenderTests(TestCase):
+    """The dashboard template still renders, with the new SMS-failure banner."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        get_user_model().objects.create_superuser('u', password='pw-123456!')
+        self.client.login(username='u', password='pw-123456!')
+
+    def test_dashboard_renders_with_banner_and_retired_nav(self):
+        r = self.client.get('/')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn('smsFailBanner', html)      # failure banner element
+        self.assertIn('modalIsActive', html)       # retire toggle
+        self.assertIn("filterTable('retired'", html)
+
+    def test_bootstrap_reports_sms_failures(self):
+        from fleet.models import SMSLog
+        SMSLog.objects.create(phone='9779800000000', message='x',
+                              status=SMSLog.STATUS_FAILED,
+                              provider_response='{"error":true}')
+        r = self.client.get('/api/bootstrap/')
+        self.assertEqual(r.json()['sms']['failures_recent'], 1)
