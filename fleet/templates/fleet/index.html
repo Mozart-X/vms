@@ -92,8 +92,11 @@
 <body data-alert-days="{{ alert_days }}" data-is-admin="{{ is_admin|yesno:'1,0' }}">
 {% csrf_token %}
 
+    <!-- Off-canvas backdrop (phones) -->
+    <div id="navBackdrop" class="nav-backdrop" onclick="toggleNav(false)"></div>
+
     <!-- Sidebar -->
-    <div class="sidebar">
+    <div class="sidebar" id="sidebar">
         <!-- Upgraded VMS Text -->
         <div class="sidebar-vms-title">
             VMS
@@ -121,7 +124,8 @@
     <div class="main">
         <!-- Navbar -->
         <div class="topbar d-flex justify-content-between align-items-center">
-            <div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="nav-toggle" onclick="toggleNav()" aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
                 <h1 class="premium-title">Bhotekoshi Group</h1>
             </div>
             <div class="top-right d-flex align-items-center gap-3">

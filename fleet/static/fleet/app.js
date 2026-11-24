@@ -407,6 +407,8 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (el('notificationsModal')) notificationsModal = new bootstrap.Modal(el('notificationsModal'));
 
     el('searchBox').addEventListener('keyup', onSearchKeyup);
+    document.querySelectorAll('#sidebar ul li').forEach(li =>
+        li.addEventListener('click', () => toggleNav(false)));
     el('modalFileInput').addEventListener('change', handleFileUpload);
     el('viewNoteInput').addEventListener('keydown', e => { if (e.key === 'Enter') addVehicleNote(); });
 
@@ -448,6 +450,15 @@ function showSmsFailBanner(count) {
     }
     const dot = el('smsStatusDot');
     if (dot && count > 0) { dot.className = 'status-dot off'; dot.title = `${count} SMS failed recently`; }
+}
+
+function toggleNav(force) {
+    const sidebar = el('sidebar');
+    const backdrop = el('navBackdrop');
+    if (!sidebar) return;
+    const open = force === undefined ? !sidebar.classList.contains('open') : force;
+    sidebar.classList.toggle('open', open);
+    if (backdrop) backdrop.classList.toggle('show', open);
 }
 
 function logoutUser() {
