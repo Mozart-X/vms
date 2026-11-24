@@ -356,8 +356,7 @@ tr.retired-row td:first-child { opacity: 0.78; }
     /* Title compact and on one line; search drops to its own full-width row. */
     .topbar { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
     .premium-title { font-size: 1rem !important; letter-spacing: 0 !important; line-height: 1.2; }
-    .top-right { width: 100%; gap: 8px !important; flex-wrap: nowrap; }
-    #searchBox { flex: 1 1 auto; min-width: 0; }
+    .top-right { width: 100%; gap: 8px !important; flex-wrap: nowrap; justify-content: flex-end; }
     #loggedInUserLabel { font-size: 0.78rem !important; white-space: nowrap; }
 
     .dashboard-card { padding: 14px; }
