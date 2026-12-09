@@ -1,4 +1,35 @@
-# Bhotekoshi Group — Vehicle & Document Management System
+## Proprietary Software License
+
+**Copyright © 2026 Mozart-X. All Rights Reserved.**
+
+This software is publicly available for viewing and educational inspection purposes only.
+
+### Permitted
+
+- Viewing and reading the source code.
+- Exploring the software architecture for evaluation.
+- Referencing this repository as a portfolio project.
+
+### Prohibited Without Prior Written Permission
+
+- Copying or reproducing the source code.
+- Modifying or creating derivative works.
+- Redistributing or republishing the software.
+- Deploying, hosting, or using the software in production.
+- Commercial or private use.
+- Incorporating any portion of this software into another project.
+
+---
+
+No license or other rights are granted by making this repository publicly accessible.
+
+Any unauthorized use, reproduction, modification, or distribution is prohibited.
+
+For commercial licensing, deployment permissions, or other usage requests, contact the repository owner through GitHub.
+
+**All rights reserved.**
+
+# Vehicle & Document Management System
 
 A Django application for tracking vehicles, their documents (tax, insurance,
 permit, jach pass, pollution), tyres, drivers and renewal history — with
