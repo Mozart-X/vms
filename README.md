@@ -32,7 +32,7 @@ For commercial licensing, deployment permissions, or other usage requests, conta
 # Vehicle & Document Management System
 
 A Django application for tracking vehicles, their documents (tax, insurance,
-permit, jach pass, pollution), tyres, drivers and renewal history — with
+permit, jach pass, pollution), tyres, drivers and renewal history - with
 automatic SMS reminders before documents expire and one-click Excel export.
 
 The screen design is the same one you already had; the data now lives in a real
@@ -56,11 +56,11 @@ python manage.py migrate
 After copying or extracting this folder onto another computer, double-click
 **`check-setup.bat`**. It confirms every file arrived intact, that Python and
 the three packages are installed, that the database is readable and seeded, and
-that the dashboard actually renders — then prints one of three results:
+that the dashboard actually renders - then prints one of three results:
 
 | Result | Meaning |
 |---|---|
-| **ALL OK** | Nothing left to do — start the system |
+| **ALL OK** | Nothing left to do - start the system |
 | **ALMOST THERE** | Files are fine, one command left (usually `python manage.py migrate`) |
 | **PROBLEMS FOUND** | Lists exactly what is missing or broken, with the fix |
 
@@ -69,7 +69,7 @@ something is off, not just after a move.
 
 ## 2. Starting it every day
 
-Double-click **`start-vms.bat`** — it opens the system at
+Double-click **`start-vms.bat`** - it opens the system at
 <http://127.0.0.1:8000> in your browser. Leave the black window open while you
 work; press `Ctrl+C` in it to stop.
 
@@ -79,9 +79,9 @@ From the command line the equivalent is:
 python manage.py runserver
 ```
 
-**Login:** `saroj` / `planet` — the same as before. Change it right away from
+**Login:** `admin` / `admin12345` - the same as before. Change it right away from
 **Manage Users** (passwords are now stored encrypted, so they can no longer be
-read back from the table — you set a new one instead of viewing the old one).
+read back from the table - you set a new one instead of viewing the old one).
 
 To let other computers in the office use the same data, start it with
 
@@ -108,39 +108,39 @@ and have them open `http://<this-computer's-IP>:8000`.
 | Button | What it does |
 |---|---|
 | 👁 View | Full details: documents, tyres, photos, renewal history, change history |
-| 🔄 Renew | Records a renewal — old expiry → new expiry, amount, narration. Use this rather than editing when a document is renewed |
+| 🔄 Renew | Records a renewal - old expiry → new expiry, amount, narration. Use this rather than editing when a document is renewed |
 | ✏️ Edit | Change any field. Every change is written to the vehicle's history |
 | 🗑 Delete | Removes the vehicle. Its history is kept |
 
 ### Add / Edit Vehicle
-* **Hardware Details** — vehicle number, model, chassis, engine.
-* **Add Tyre Numbers** — one row per tyre: position, serial number, brand,
+* **Hardware Details** - vehicle number, model, chassis, engine.
+* **Add Tyre Numbers** - one row per tyre: position, serial number, brand,
   size, fitted date, fitted km, removed date, removed km, price, notes. Run-km
   is calculated for you. Status is Fitted / Spare / Removed.
-* **Driver Details** — name, phone, licence number, licence expiry, odometer,
+* **Driver Details** - name, phone, licence number, licence expiry, odometer,
   owner, remarks.
-* **Document Validities** — renewal + expiry date per document. "More details"
+* **Document Validities** - renewal + expiry date per document. "More details"
   on each card adds document number, issuing office, amount paid and notes.
-* **Attachments** — photos are compressed automatically before upload; PDFs are
+* **Attachments** - photos are compressed automatically before upload; PDFs are
   stored as-is.
-* **Reason For This Update** (edit only) — free text saved alongside the change
+* **Reason For This Update** (edit only) - free text saved alongside the change
   history so you can see *why* something changed.
 
 ### Changing a tyre
 
-Tyres are individual records, so you change one, two, or all of them — the
+Tyres are individual records, so you change one, two, or all of them - the
 others are untouched, and every change becomes its own row in the history.
 
 Open a vehicle (👁 View) and use **Change a Tyre**, or the 🔄 button on any
 tyre row. Fill in:
 
 * **which tyre is coming off**, why (worn, puncture, burst, damage, uneven wear,
-  rotation, upgrade), and what happened to it — scrapped, kept as spare, sent
+  rotation, upgrade), and what happened to it - scrapped, kept as spare, sent
   for retreading, or sold
 * **when** it was changed (A.D. or B.S.) and the odometer reading
-* **the new tyre** going on — serial, brand, size, price. Or tick *No
+* **the new tyre** going on - serial, brand, size, price. Or tick *No
   replacement fitted yet* if the position is being left empty for now
-* **narration** — what happened, where it was done, what it cost
+* **narration** - what happened, where it was done, what it cost
 
 Saving it retires the old tyre with its removal date and reading, fits the new
 one in the same position, and works out how far the old one ran. A tyre kept as
@@ -161,19 +161,19 @@ individual field edit with its before and after value.
 
 ### Suggested expiry dates
 
-Each document type knows how long it normally runs for — Pollution 6 months,
+Each document type knows how long it normally runs for - Pollution 6 months,
 the rest 12. Enter the renewal date and the expiry fills itself in, with a note
 saying it was suggested.
 
 It is only ever a suggestion. **The moment you touch the expiry date yourself it
 stops being suggested**, and a date already on record is never overwritten. The
-date printed on the paper always wins — the countdown, colours and reminders all
+date printed on the paper always wins - the countdown, colours and reminders all
 run off whatever expiry is actually saved.
 
 To change how long a type runs for, edit **Default validity months** on the
 document type in the admin. Set it to 0 to stop suggesting for that document.
 
-### Change history — the "details keeper"
+### Change history - the "details keeper"
 Every save records what changed, from what, to what, by whom and when. Renewals
 additionally get their own row in **Renewal History** showing the previous
 expiry next to the new one. You can also add a plain note to a vehicle's
@@ -194,7 +194,7 @@ pair: an A.D. box and a B.S. box side by side. Fill in whichever matches the
 document in front of you and the other fills itself. The B.S. box accepts
 `2083-04-22`, `2083/4/22`, `2083.4.22` and Devanagari digits (`२०८३-०४-२२`),
 and tidies whatever you type into `YYYY-MM-DD`. If what you type isn't a real
-B.S. date the box turns red and the A.D. box is left empty — it will never
+B.S. date the box turns red and the A.D. box is left empty - it will never
 guess.
 
 **Seeing dates.** Today's Nepali date sits above the dashboard. The **B.S.
@@ -217,7 +217,7 @@ committee rather than by any formula, so they have to be tabulated.
 | **BS 1901–2199** | AD 1844 – 2143 | Supported. Outside the window above the calendar is a projection and can be a day out |
 
 The eleven test dates are events whose B.S. and A.D. forms are both publicly
-documented — the 2072 Gorkha earthquake, Constitution Day 2072, the 2065
+documented - the 2072 Gorkha earthquake, Constitution Day 2072, the 2065
 republic declaration, four fiscal-year starts, National Paddy Day 2081, Maghe
 Sankranti 2081 and the 2076 lockdown.
 
@@ -244,7 +244,7 @@ Open **Notifications** in the sidebar (administrators only).
 Until a token is saved the system stays in **log-only mode**: reminders are
 worked out and written to the message log, but nothing is actually sent. That
 lets you test the whole flow safely. The dot next to *Notifications* in the
-sidebar shows the state — grey = off, amber = on but no token, green = live.
+sidebar shows the state - grey = off, amber = on but no token, green = live.
 
 The token is write-only. After saving, the field shows only the last four
 characters; leaving it empty on the next save keeps the stored token, and the
@@ -279,9 +279,9 @@ Message template placeholders:
 `{driver}` `{driver_phone}` `{today}`
 
 ### Testing
-* **Send Test** — one message to a number you type.
-* **Preview Due** — lists exactly what would be sent right now, sending nothing.
-* **Run Now** — sends immediately.
+* **Send Test** - one message to a number you type.
+* **Preview Due** - lists exactly what would be sent right now, sending nothing.
+* **Run Now** - sends immediately.
 
 ### Automatic daily reminders
 The reminders need a daily job. On Windows:
@@ -307,7 +307,7 @@ Other flags: `--force` (ignore the on/off switch), `--date 2026-09-01`
 ## 5. Excel export
 
 **Export Excel** (sidebar or the button above the table) downloads a workbook
-of whatever you are currently looking at — the active filter and search term
+of whatever you are currently looking at - the active filter and search term
 are applied. Six sheets:
 
 | Sheet | Contents |
@@ -330,12 +330,12 @@ as real dates; the B.S. equivalents are on the Documents sheet.
 You are not limited to the five documents. Go to
 <http://127.0.0.1:8000/admin/fleet/documenttype/> → **Add document type**:
 
-* **Code** — short id, e.g. `fitness`
-* **Name** — label on the form, e.g. `Fitness Certificate`
-* **Short name** — table column header
-* **Order** — where it appears
-* **Show in table** — whether it gets a column on the main table
-* **Alert days** — its own warning window
+* **Code** - short id, e.g. `fitness`
+* **Name** - label on the form, e.g. `Fitness Certificate`
+* **Short name** - table column header
+* **Order** - where it appears
+* **Show in table** - whether it gets a column on the main table
+* **Alert days** - its own warning window
 
 It appears immediately on the Add/Edit form, the View screen, the Excel export
 and the SMS reminders. No code change needed.
@@ -372,10 +372,10 @@ administrator rights, and the last administrator cannot be deleted.
 
 ## 9. Backups
 
-Everything lives in two places — copy both:
+Everything lives in two places - copy both:
 
-* `db.sqlite3` — all vehicles, documents, tyres, history, settings
-* `media/` — uploaded photos and PDFs
+* `db.sqlite3` - all vehicles, documents, tyres, history, settings
+* `media/` - uploaded photos and PDFs
 
 Since this folder is inside OneDrive it is already being synced, but keep a
 separate copy of `db.sqlite3` somewhere too.

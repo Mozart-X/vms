@@ -36,12 +36,12 @@ def seed(apps, schema_editor):
     if not User.objects.exists():
         from django.contrib.auth.hashers import make_password
         User.objects.create(
-            username='saroj',
-            password=make_password('planet'),
+            username='admin',
+            password=make_password('admin12345'),
             is_staff=True,
             is_superuser=True,
             is_active=True,
-            first_name='Saroj',
+            first_name='admin',
         )
 
 

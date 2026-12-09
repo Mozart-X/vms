@@ -543,7 +543,7 @@ def summarise(early=False):
     print()
     print('  Start the system with:  start-vms.bat')
     print('  Then open:              http://127.0.0.1:8000')
-    print('  Login:                  saroj / planet   (change it in Manage Users)')
+    print('  Login:                  admin / admin12345   (change it in Manage Users)')
     return 0
 
 
