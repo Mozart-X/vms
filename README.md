@@ -54,7 +54,7 @@ python manage.py migrate
 ## 1b. Checking it moved across correctly
 
 After copying or extracting this folder onto another computer, double-click
-**`check-setup.bat`**. It confirms every file arrived intact, that Python and
+`python check_setup.py`. It confirms every file arrived intact, that Python and
 the three packages are installed, that the database is readable and seeded, and
 that the dashboard actually renders - then prints one of three results:
 
@@ -227,7 +227,7 @@ what the system stores**, and every expiry calculation, status colour, filter
 and SMS reminder runs on the A.D. date. A projected B.S. year can never make a
 document expire on the wrong day.
 
-`check-setup.bat` re-runs the conversion tests, so you can confirm this yourself
+`python check_setup.py` re-runs the conversion tests, so you can confirm this yourself
 on any machine.
 
 ## 4. SMS expiry reminders
@@ -289,7 +289,7 @@ The reminders need a daily job. On Windows:
 1. Open **Task Scheduler** → *Create Basic Task*.
 2. Name: `VMS expiry reminders`. Trigger: **Daily**, e.g. 08:00.
 3. Action: *Start a program* → Program/script: the full path to
-   **`send-alerts.bat`** in this folder.
+   `python manage.py send_expiry_alerts` in this folder.
 4. Finish. Tick *Run whether user is logged on or not* if the office PC is
    shared.
 
@@ -387,9 +387,7 @@ separate copy of `db.sqlite3` somewhere too.
 ```
 manage.py               Django entry point
 start-vms.bat           double-click launcher
-check-setup.bat         post-move installation check
 check_setup.py            (the checks it runs)
-send-alerts.bat         daily reminder job for Task Scheduler
 vms/settings.py         configuration (timezone, upload limits, alert window)
 fleet/models.py         Vehicle, VehicleDocument, Tyre, ActivityLog, SMSSettings ...
 fleet/services.py       expiry logic, change tracking, serialisation
@@ -401,7 +399,6 @@ fleet/sms.py            SMS gateway and reminder dispatch
 fleet/exports.py        Excel workbook builder
 fleet/templates/fleet/  index.html, login.html
 fleet/static/fleet/     style.css, app.js
-legacy/                 the original browser-only version, kept for reference
 ```
 
 ## 11. Before putting it on a real server

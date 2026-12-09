@@ -11,7 +11,7 @@ settings record is created, changed or deleted, and no SMS is sent. (It does
 briefly open and then remove a temporary login session in order to prove the
 dashboard renders.)
 
-Usage:  double-click check-setup.bat   (or:  python check_setup.py)
+Usage:  python check_setup.py
 """
 import importlib
 import os
@@ -193,7 +193,7 @@ check('media/ folder exists and is writable (photo uploads)', media_writable)
 
 
 def launchers():
-    missing = [n for n in ('start-vms.bat', 'send-alerts.bat') if not (BASE_DIR / n).exists()]
+    missing = [n for n in ('start-vms.bat',) if not (BASE_DIR / n).exists()]
     if missing:
         return ('warn', 'Missing: ' + ', '.join(missing)
                 + '  (only needed on Windows; you can still use "python manage.py runserver")')
